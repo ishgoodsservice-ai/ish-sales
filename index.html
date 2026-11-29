@@ -1287,13 +1287,15 @@ textarea.inp{min-height:96px;resize:vertical;line-height:1.5}
 .day>summary .n{font:400 15px var(--sans);color:var(--ink)}
 .day[open]>summary{border-bottom:1px solid var(--line)}
 html.lock,html.lock body{overflow:hidden}
+html.mlock{overflow:hidden}
 .x{width:38px;height:38px;flex:none;border:1px solid var(--line2);background:#fff;font-size:20px;line-height:1}
 @media (max-width:640px){
   .ov{align-items:flex-end}
   .ov{height:100vh;height:100dvh}
   .dlg,.dlg.wide{width:100%;height:auto;max-height:calc(100vh - 40px);max-height:calc(100dvh - 12px - env(safe-area-inset-top));animation:up .22s cubic-bezier(.2,.8,.2,1)}
 }
-@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(50px)}}@keyframes side{from{transform:translateX(40px);opacity:.5}}
+@keyframes fade{from{opacity:0}}@keyframes mdrop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes up{from{transform:translateY(50px)}}@keyframes side{from{transform:translateX(40px);opacity:.5}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .center{min-height:100vh;display:grid;place-items:center;padding:24px}
 .spin{width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:rot .8s linear infinite;margin:auto}
@@ -1495,8 +1497,8 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 @media (max-width:1200px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(4){border-left:0;padding-left:0}.cols,.cols2{grid-template-columns:1fr}.appset{grid-template-columns:1fr}.phonebox{position:static;max-width:392px}}
 @media (max-width:860px){
   .a{grid-template-columns:1fr}
-  .a-side{position:sticky;height:auto;flex-direction:row;overflow-x:auto;padding:12px 8px;z-index:20;border-right:0;border-bottom:1px solid var(--line);align-items:center}
-  .a-side .logo{margin:0 14px;flex:none;--lh:13px}.a-side .me{display:none}.nav{width:auto;flex:none;white-space:nowrap;padding:0 12px}
+  .a-side{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;gap:12px;padding:10px 8px 10px 16px;z-index:40;border-right:0;border-bottom:1px solid var(--line);background:#fff}
+  .a-side .logo{margin:0;flex:none;--lh:11px}
   .ed2{flex-direction:column}.two{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-left:0;padding-left:0}
 }
 .demo{display:flex;align-items:center;justify-content:center;gap:4px;background:var(--ink);color:#fff;padding:6px 10px;flex-wrap:wrap}
@@ -1507,11 +1509,22 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 @media (max-width:860px){.demo+#app .a-side{height:auto}}
 
 /* ===== 後台：手機版 ===== */
-.nav.macc{display:none}
+.mnav{display:contents}
+.mcur,.hamb{display:none}
 @media (max-width:860px){
-  .a-side{position:sticky;top:0;z-index:20;background:var(--bg,#fff)}
-  .a-side .logo{--lh:11px}
-  .nav.macc{display:flex;margin-left:auto;position:sticky;right:0;background:var(--bg,#fff);box-shadow:-10px 0 10px -6px rgba(0,0,0,.12)}
+  /* 漢堡選單 */
+  .mcur{display:block;flex:1;min-width:0;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px;border-left:1px solid var(--line)}
+  .hamb{display:inline-flex;flex:none;flex-direction:column;justify-content:center;align-items:center;gap:5px;width:46px;height:46px;border:0;background:none;padding:0;cursor:pointer}
+  .hamb span{display:block;width:22px;height:2px;background:var(--ink);transition:transform .2s,opacity .2s}
+  .a-side.open .hamb span:nth-child(1){transform:translateY(7px) rotate(45deg)}
+  .a-side.open .hamb span:nth-child(2){opacity:0}
+  .a-side.open .hamb span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+  .mnav{display:none}
+  .a-side.open .mnav{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;top:var(--mtop,60px);background:#fff;overflow-y:auto;overscroll-behavior:contain;z-index:41;border-top:1px solid var(--line);padding:6px 0 calc(24px + env(safe-area-inset-bottom));animation:mdrop .16s ease-out}
+  .a-side.open .mnav .nav{width:100%;min-height:54px;padding:0 24px;font-size:17px;border-bottom:1px solid var(--line);flex:none}
+  .a-side.open .mnav .nav::before{width:7px;height:7px}
+  .a-side.open .mnav .me{display:block;margin-top:18px;padding:16px 24px 0;border-top:0;font-size:14px}
+  .a-side.open .mnav .me .btn{min-height:44px;padding:0 22px}
   .pnm{white-space:nowrap}
   .scroll:has(> table.mcard), .slog{overflow:visible !important;max-height:none !important}
   table.mcard{min-width:0 !important;width:100%}
@@ -2672,7 +2685,7 @@ async function startAdmin() {
 }
 /* 其他裝置有新資料時，自動更新畫面（正在輸入或開著視窗時不打擾） */
 function onRemoteChange() {
-  if (document.querySelector('.ov')) return;
+  if (document.querySelector('.ov') || document.querySelector('#aside.open')) return;
   const ae = document.activeElement;
   if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
   if (document.body.classList.contains('phone')) {
@@ -2697,21 +2710,30 @@ async function act(fn, okMsg) {
 function renderAdmin() {
   const d = A.d, y = window.scrollY;
   app.innerHTML = `<div class="a">
-    <aside class="a-side">${logoHTML(d.settings, 16)}
+    <aside class="a-side" id="aside">${logoHTML(d.settings, 16)}
+      <span class="mcur">${esc((VIEWS.find(v => v[0] === A.view) || VIEWS[0])[1])}</span>
+      <button class="hamb" id="hamb" type="button" aria-label="開啟選單" aria-expanded="false" aria-controls="mnav"><span></span><span></span><span></span></button>
+      <nav class="mnav" id="mnav">
       ${VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}
-      <button class="nav macc" id="macc" type="button">帳號</button>
       <div class="me"><span class="lab">Google 帳號</span><br>${esc(d.me.email)}${REMOTE ? '<br><button class="btn sm line" id="logout" style="margin-top:10px">登出</button>' : ''}</div>
+      </nav>
     </aside><main class="a-main" id="am"></main></div>`;
   const lo = $('#logout'); if (lo) lo.onclick = adminLogout;
-  $$('.nav[data-v]').forEach(b => b.onclick = () => { A.view = b.dataset.v; store.set('aview', A.view); renderAdmin(); window.scrollTo(0, 0); });
-  // 手機：目前頁籤捲到看得見；「帳號」放登出與變更密碼
-  const on = $('.nav.on'); if (on && innerWidth <= 860) on.scrollIntoView({ inline: 'center', block: 'nearest' });
-  $('#macc').onclick = () => { const m = modal({ title: '帳號', body: `<div class="lab">Google 帳號</div><p style="margin:6px 0 18px;word-break:break-all">${esc(d.me.email)}</p>`,
-    foot: `${REMOTE ? '<span class="sp"></span><button class="btn danger" id="mlo">登出</button>' : '<span class="sp"></span><button class="btn line" data-close>關閉</button>'}` });
-    const b = $('#mlo', m); if (b) b.onclick = () => { m.close(); adminLogout(); }; };
+  $$('.nav[data-v]').forEach(b => b.onclick = () => { menu(false); A.view = b.dataset.v; store.set('aview', A.view); renderAdmin(); window.scrollTo(0, 0); });
+  $('#hamb').onclick = () => menu(!$('#aside').classList.contains('open'));
+  document.documentElement.classList.remove('mlock');
   ({ dash: vDash, orders: vOrders, products: vProducts, stock: vStock, event: vEvent, people: vPeople, appset: vAppSet, materials: vMaterials, system: vSystem }[A.view] || vDash)();
   window.scrollTo(0, y);
 }
+/* 手機後台：漢堡選單開關 */
+function menu(open) {
+  const a = $('#aside'), h = $('#hamb'); if (!a) return;
+  if (open) a.style.setProperty('--mtop', Math.round(a.getBoundingClientRect().bottom) + 'px');
+  a.classList.toggle('open', !!open); h.setAttribute('aria-expanded', open ? 'true' : 'false'); h.setAttribute('aria-label', open ? '關閉選單' : '開啟選單');
+  document.documentElement.classList.toggle('mlock', !!open);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#aside.open')) menu(false); });
+addEventListener('resize', () => { if (innerWidth > 860 && $('#aside.open')) menu(false); });
 /* 手機卡片版表格：把表頭文字放到每格的 data-label */
 function cardLabels(root = document) {
   $$('table.mcard', root).forEach(t => {
