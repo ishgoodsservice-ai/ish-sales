@@ -1183,47 +1183,8 @@ window.createFirestoreDB = function (cfg) {
       user = r.user;
       return this.email();
     },
-    async signOut() { try { await this.lock(); } catch (e) {} await A.signOut(auth); const r = await A.signInAnonymously(auth); user = r.user; },
+    async signOut() { await A.signOut(auth); const r = await A.signInAnonymously(auth); user = r.user; },
 
-    /* ---------- 後台密碼（每位管理者自己的密碼；資料庫規則驗證，網頁只送雜湊值） ---------- */
-    async _hash(pw) {
-      const h = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map(b => b.toString(16).padStart(2, '0')).join('');
-      const proof = await h('ish-admin|' + this.email() + '|' + pw);
-      return { proof, h2: await h(proof) };
-    },
-    /** { hasPw, unlocked }：hasPw 由能不能讀到自己的解鎖紀錄與規則回應判斷 */
-    async pwStatus() {
-      const em = this.email(); if (!em) return { hasPw: false, unlocked: false };
-      const st = await F.getDoc(F.doc(db, 'adminpwSet', em)).catch(() => null);
-      const hasPw = !!(st && st.exists());
-      let unlocked = false;
-      if (hasPw && sessionStorage.getItem('ish.unlock') === user.uid) {
-        const u = await F.getDoc(F.doc(db, 'unlock', user.uid)).catch(() => null);
-        const at = u && u.exists() && u.data().at; unlocked = !!(at && at.toDate && Date.now() - at.toDate().getTime() < 11.5 * 3600e3);
-      }
-      return { hasPw, unlocked };
-    },
-    async setPassword(pw) {
-      const em = this.email(), { h2 } = await this._hash(pw);
-      const b = F.writeBatch(db);
-      b.set(F.doc(db, 'adminpw', em), { h2, at: F.serverTimestamp() });
-      b.set(F.doc(db, 'adminpwSet', em), { at: F.serverTimestamp() });
-      await b.commit();
-      return this.unlock(pw);
-    },
-    async unlock(pw) {
-      const { proof } = await this._hash(pw);
-      try { await F.setDoc(F.doc(db, 'unlock', user.uid), { proof, email: this.email(), at: F.serverTimestamp() }); }
-      catch (e) { if (/permission/i.test(String(e.code || e.message))) throw new Error('密碼不正確'); throw e; }
-      sessionStorage.setItem('ish.unlock', user.uid);
-      return true;
-    },
-    async lock() { sessionStorage.removeItem('ish.unlock'); if (user) await F.deleteDoc(F.doc(db, 'unlock', user.uid)).catch(() => {}); },
-    async resetPassword(email) {
-      const em = String(email).toLowerCase(), b = F.writeBatch(db);
-      b.delete(F.doc(db, 'adminpw', em)); b.delete(F.doc(db, 'adminpwSet', em)); await b.commit();
-    },
-    async pwList() { const s = await F.getDocs(F.collection(db, 'adminpwSet')).catch(() => null); return s ? s.docs.map(d => d.id) : []; },
     onChange(f) { changeCbs.push(f); },
     onError(f) { errorCbs.push(f); },
   };
@@ -2678,42 +2639,6 @@ async function adminLogout() {
   try { await DB.signOut(); } catch (e) {}
   adminLogin('已登出。');
 }
-/* 後台密碼：set＝第一次設定；unlock＝每次打開後台輸入 */
-function pwScreen(mode, msg = '') {
-  const em = DB.email(), set = mode === 'set';
-  centerScreen(`${logoHTML(store.get('lastSettings'), 22)}
-    <h2 style="font-size:34px;margin:40px 0 10px">${set ? '設定後台密碼' : '輸入後台密碼'}</h2>
-    <p class="muted" style="margin:0 0 22px">${set ? `第一次進入後台，請為 <b>${esc(em)}</b> 設定一組後台密碼（至少 8 個字）。之後每次打開後台，除了 Google 帳號，還要輸入這組密碼。` : `<b>${esc(em)}</b><br>後台需要 Google 帳號權限＋你的後台密碼才能進入。`}</p>
-    <form id="pwf" style="max-width:340px;margin:0 auto;text-align:left">
-      <label class="lab">${set ? '新密碼' : '後台密碼'}</label><input class="inp" id="pw1" type="password" autocomplete="${set ? 'new-password' : 'current-password'}" style="margin:6px 0 14px">
-      ${set ? '<label class="lab">再輸入一次</label><input class="inp" id="pw2" type="password" autocomplete="new-password" style="margin:6px 0 14px">' : ''}
-      <button class="btn pri" style="width:100%" id="pwgo">${set ? '設定並進入後台' : '進入後台'}</button>
-      <p id="pwmsg" style="margin:14px 0 0;font-size:14px;color:var(--red)">${esc(msg)}</p>
-    </form>
-    ${set ? '' : '<p class="note" style="max-width:420px;margin:22px auto 0;text-align:left">忘記密碼：請其他管理者到「人員與權限 → 管理者」幫你按「重設密碼」，再重新登入設定新密碼。如果只有你一位管理者，請到 Firebase 控制台的資料庫，刪除 adminpw 和 adminpwSet 裡你的 Email 那筆資料。</p>'}
-    <p style="margin-top:18px"><a href="#" id="pwout">換一個 Google 帳號</a></p>`);
-  $('#pw1').focus();
-  $('#pwout').onclick = e => { e.preventDefault(); adminLogout(); };
-  $('#pwf').onsubmit = async e => {
-    e.preventDefault();
-    const a = $('#pw1').value, el = $('#pwmsg'), btn = $('#pwgo');
-    if (set) { if (a.length < 8) { el.textContent = '密碼至少要 8 個字'; return; } if (a !== $('#pw2').value) { el.textContent = '兩次輸入的密碼不一樣'; return; } }
-    else if (!a) { el.textContent = '請輸入密碼'; return; }
-    btn.disabled = true; el.textContent = '';
-    try { await (set ? DB.setPassword(a) : DB.unlock(a)); startAdmin(); }
-    catch (er) { btn.disabled = false; el.textContent = er.message === '密碼不正確' ? '密碼不正確' : '失敗：' + (er.message || er); $('#pw1').select(); }
-  };
-}
-function changePwDialog() {
-  const m = modal({ title: '變更我的後台密碼',
-    body: `<label class="lab">新密碼（至少 8 個字）</label><input class="inp" id="np1" type="password" autocomplete="new-password" style="margin:6px 0 14px">
-      <label class="lab">再輸入一次</label><input class="inp" id="np2" type="password" autocomplete="new-password" style="margin:6px 0 4px">`,
-    foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="npgo">變更密碼</button>' });
-  $('#npgo', m).onclick = async () => {
-    const a = $('#np1', m).value; if (a.length < 8) return toast('密碼至少要 8 個字', 'err'); if (a !== $('#np2', m).value) return toast('兩次輸入的密碼不一樣', 'err');
-    try { await DB.setPassword(a); m.close(); toast('密碼已變更'); } catch (e) { toast('變更失敗：' + (e.message || e), 'err'); }
-  };
-}
 function firstRunScreen(email) {
   centerScreen(`${logoHTML(store.get('lastSettings'), 22)}
     <h2 style="font-size:34px;margin:40px 0 10px">建立系統</h2>
@@ -2726,20 +2651,13 @@ async function startAdmin() {
   document.body.classList.remove('phone');
   onErrCode = m => {
     if (REMOTE && m === 'NO_GOOGLE') { adminLogin(); return true; }
-    // 後台密碼逾時或被重設：資料庫規則會拒絕寫入 → 回到輸入密碼畫面
-    if (REMOTE && /insufficient permissions|permission-denied|PERMISSION_DENIED/i.test(m) && DB.email()) { DB.lock().catch(() => {}); pwScreen('unlock', '後台已鎖定（超過 12 小時或密碼已被重設），請重新輸入密碼。'); return true; }
     return false;
   };
   if (REMOTE) {
     centerScreen('<div class="spin"></div>');
     try { await dbReady(); } catch (e) { return errorScreen(e); }
     if (!DB.email()) return adminLogin();
-    const em = DB.email(), list = DB.admins();
-    if (list.includes(em) || (!list.length && em === OWNER_EMAIL)) {
-      const ps = await DB.pwStatus().catch(() => ({ hasPw: false, unlocked: false }));
-      if (!ps.unlocked) return pwScreen(ps.hasPw ? 'unlock' : 'set');
-    }
-    if (!list.length) return firstRunScreen(em);
+    if (!DB.admins().length) return firstRunScreen(DB.email());
   }
   loadAdmin().catch(e => {
     if (e.handled) return;
@@ -2789,8 +2707,8 @@ function renderAdmin() {
   // 手機：目前頁籤捲到看得見；「帳號」放登出與變更密碼
   const on = $('.nav.on'); if (on && innerWidth <= 860) on.scrollIntoView({ inline: 'center', block: 'nearest' });
   $('#macc').onclick = () => { const m = modal({ title: '帳號', body: `<div class="lab">Google 帳號</div><p style="margin:6px 0 18px;word-break:break-all">${esc(d.me.email)}</p>`,
-    foot: `${REMOTE ? '<button class="btn line" id="mpw">變更後台密碼</button><span class="sp"></span><button class="btn danger" id="mlo">登出</button>' : '<span class="sp"></span><button class="btn line" data-close>關閉</button>'}` });
-    const a = $('#mpw', m), b = $('#mlo', m); if (a) a.onclick = () => { m.close(); changePwDialog(); }; if (b) b.onclick = () => { m.close(); adminLogout(); }; };
+    foot: `${REMOTE ? '<span class="sp"></span><button class="btn danger" id="mlo">登出</button>' : '<span class="sp"></span><button class="btn line" data-close>關閉</button>'}` });
+    const b = $('#mlo', m); if (b) b.onclick = () => { m.close(); adminLogout(); }; };
   ({ dash: vDash, orders: vOrders, products: vProducts, stock: vStock, event: vEvent, people: vPeople, appset: vAppSet, materials: vMaterials, system: vSystem }[A.view] || vDash)();
   window.scrollTo(0, y);
 }
@@ -3169,7 +3087,7 @@ function perfBox(d) {
 }
 function vPeople() {
   const d = A.d, su = siteUrl(d.settings);
-  $('#am').innerHTML = head('人員與權限', '人員與權限', '銷售人員用共用連結選名字登記，每支手機綁定一個名字；後台只有「管理者」名單裡的 Google 帳號，並輸入自己的後台密碼才能進入。')
+  $('#am').innerHTML = head('人員與權限', '人員與權限', '銷售人員用共用連結選名字登記，每支手機綁定一個名字；後台只有下方「管理者」名單裡的 Google 帳號能進入。')
     + perfBox(d)
     + `<div class="box"><h3>銷售人員<span class="sp"></span><button class="btn sm pri" id="addU">＋ 新增人員</button></h3>
       <div class="sharebox">
@@ -3189,10 +3107,9 @@ function vPeople() {
     </div>
     <div class="box"><h3>管理者<span class="sp"></span><span class="lab">Google 帳號</span></h3>
       ${d.admins.map(e => `<div class="linkrow"><span style="flex:1">${esc(e)}${e === d.owner ? ' <span class="tag ac">擁有者</span>' : ''}${e === d.me.email ? ' <span class="tag">你</span>' : ''}</span>
-        <span class="lab" data-pws="${esc(e)}"></span>
-        ${e === d.me.email ? (REMOTE ? '<button class="btn sm line" id="chpw">變更我的密碼</button>' : '') : `${REMOTE ? `<button class="btn sm line" data-rp="${esc(e)}" style="display:none">重設密碼</button>` : ''}${e !== d.owner ? `<button class="btn sm danger" data-rm="${esc(e)}">移除</button>` : ''}`}</div>`).join('')}
+        ${e !== d.owner && e !== d.me.email ? `<button class="btn sm danger" data-rm="${esc(e)}">移除</button>` : ''}</div>`).join('')}
       <div class="row" style="margin-top:18px"><input class="inp" id="ae" type="email" placeholder="name@gmail.com" style="max-width:360px"><button class="btn pri" id="addA">加入管理者</button></div>
-      <p class="note">加入後，對方用自己的 Google 帳號打開後台網址、按「使用 Google 帳戶登入」，第一次會要求他設定自己的後台密碼。Google Cloud 的登入設定還在測試模式時，也要把這個帳號加進「測試使用者」。</p>
+      <p class="note">加入後，對方用自己的 Google 帳號打開後台網址、按「使用 Google 帳戶登入」即可。Google Cloud 的登入設定還在測試模式時，也要把這個帳號加進「測試使用者」。</p>
     </div>`;
   $$('#prg button').forEach(x => x.onclick = () => { A.prange = x.dataset.r; vPeople(); });
   $$('[data-ps]').forEach(x => x.onclick = e => { e.preventDefault(); A.view = 'orders'; A.staff = x.dataset.ps; A.range = A.prange; A.sess = '*'; A.conf = ''; store.set('aview', 'orders'); renderAdmin(); });
@@ -3203,15 +3120,7 @@ function vPeople() {
   $$('[data-ub]').forEach(b => b.onclick = async () => { if (await confirmBox('解除綁定？', `「${b.dataset.un}」目前綁定的手機會回到選名字畫面，之後可以用新手機重新選這個名字。`, '解除綁定')) act(() => api('apiUnbindStaff', b.dataset.ub), '已解除綁定'); });
   $$('[data-rm]').forEach(b => b.onclick = async () => { if (await confirmBox('移除管理者？', `${b.dataset.rm} 將無法進入後台。`, '移除', true)) act(() => api('apiRemoveAdmin', b.dataset.rm), '已移除'); });
   $('#addA').onclick = () => { const e = $('#ae').value.trim(); if (!e) return; act(() => api('apiAddAdmin', e), '已加入管理者'); };
-  if (REMOTE) {
-    const cp = $('#chpw'); if (cp) cp.onclick = changePwDialog;
-    DB.pwList().then(set => {
-      $$('[data-pws]').forEach(x => { const has = set.includes(x.dataset.pws); x.textContent = has ? '已設定密碼' : '尚未設定密碼'; x.style.color = has ? '' : 'var(--amb)'; });
-      $$('[data-rp]').forEach(b => { if (set.includes(b.dataset.rp)) b.style.display = ''; b.onclick = async () => {
-        if (!await confirmBox('重設密碼？', `${b.dataset.rp} 的後台密碼會被清除，他下次登入後台時要重新設定一組新密碼（他目前開著的後台最晚 12 小時內會被鎖定）。`, '重設密碼', true)) return;
-        try { await DB.resetPassword(b.dataset.rp); toast('已重設，對方下次登入時設定新密碼'); vPeople(); } catch (e) { toast('重設失敗：' + (e.message || e), 'err'); } }; });
-    });
-  }
+
 }
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('已複製'); } catch (e) { modal({ title: '請手動複製', body: `<textarea class="inp" readonly style="min-height:80px">${esc(t)}</textarea>` }); } }
 function staffEditor(u) {
