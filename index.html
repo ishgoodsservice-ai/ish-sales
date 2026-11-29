@@ -449,6 +449,14 @@ function apiMaterialData(sid, id) {
 /* ============================================================
  * 後台（需管理者帳號）
  * ============================================================ */
+/** 匯出報告用：完整庫存異動紀錄 */
+function apiExportLog() {
+  admin_();
+  return read_('stockLog').map(function (l) {
+    return { time: ms_(l.time), productId: String(l.productId || ''), productName: String(l.productName), locationName: String(l.locationName),
+             delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason), ref: String(l.ref || '') };
+  });
+}
 function apiAdminData() {
   const me = admin_();
   const imgs = imageMap_();
@@ -903,7 +911,8 @@ function itemOut_(r) {
 
 function summary_(acc) {
   const t = today_(), st = settings_(), sessions = sessionsOut_();
-  const items = read_('items').filter(function (i) { return i.status !== '作廢' && i.status !== '待確認'; });
+  const okIds = {}; read_('orders').forEach(function (o) { if (counted_(o)) okIds[String(o.orderId)] = true; });
+  const items = read_('items').filter(function (i) { return i.status !== '作廢' && okIds[String(i.orderId)]; });
   const bySess = {}, preBySess = {};
   let tu = 0, tr = 0, tp = 0;
   items.forEach(function (i) {
@@ -2186,6 +2195,190 @@ async function confirmOrder(o) {
   catch (e) { if (!e.handled) toast(e.message, 'err'); return false; }
 }
 
+/* ---- 自製 Excel（.xlsx）產生器：不需外部程式庫 ---- */
+const XL = (() => {
+  const enc = new TextEncoder();
+  const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zip(files) { // [{name, data:Uint8Array}] → Uint8Array（不壓縮）
+    const parts = [], cen = []; let off = 0;
+    const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    files.forEach(f => {
+      const nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+      const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nm.length), ...u16(0)]);
+      parts.push(lh, nm, f.data);
+      cen.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+      off += lh.length + nm.length + sz;
+    });
+    const cenSize = cen.reduce((a, b) => a + b.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cenSize), ...u32(off), ...u16(0)]);
+    const all = [...parts, ...cen, end], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0; all.forEach(b => { out.set(b, p); p += b.length; }); return out;
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  // 樣式：0 一般 1 表頭 2 整數 3 百分比 4 標題 5 粗體 6 粗體整數 7 小數 1 位 8 灰字
+  const ST = { '': 0, h: 1, n: 2, p: 3, t: 4, b: 5, bn: 6, d: 7, g: 8 };
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>
+<fonts count="4"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font><font><sz val="10"/><color rgb="FF888888"/><name val="Arial"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1EFE9"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF111111"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const wLen = s => [...String(s)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 2 : 1), 0);
+  function sheetXml(sh) {
+    const rows = sh.rows, widths = [];
+    const body = rows.map((r, ri) => `<row r="${ri + 1}">${(r || []).map((c, ci) => {
+      if (c === null || c === undefined || c === '') return '';
+      const o = typeof c === 'object' && !(c instanceof Date) ? c : { v: c };
+      let v = o.v, s = ST[o.s || ''] || 0, ref = colName(ci) + (ri + 1);
+      if (v === null || v === undefined || v === '') return s ? `<c r="${ref}" s="${s}"/>` : '';
+      if (typeof v === 'number' && isFinite(v)) { if (!o.s) s = Number.isInteger(v) ? ST.n : ST.d; widths[ci] = Math.max(widths[ci] || 0, String(Math.round(v)).length + 3); return `<c r="${ref}" s="${s}"><v>${v}</v></c>`; }
+      v = String(v); if (o.s !== 't') widths[ci] = Math.max(widths[ci] || 0, Math.min(60, Math.max(...v.split('\n').map(wLen)) + 2));
+      return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+    }).join('')}</row>`).join('');
+    const cols = (sh.widths || widths).map((w, i) => w ? `<col min="${i + 1}" max="${i + 1}" width="${Math.max(6, Math.min(60, w))}" customWidth="1"/>` : '').join('');
+    const fr = sh.freeze ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${sh.freeze}" topLeftCell="A${sh.freeze + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+    const af = sh.autoFilter && rows.length > sh.freeze ? `<autoFilter ref="A${sh.freeze}:${colName((rows[sh.freeze - 1] || []).length - 1)}${rows.length}"/>` : '';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${fr}<sheetFormatPr defaultRowHeight="18"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${body}</sheetData>${af}</worksheet>`;
+  }
+  function build(sheets) {
+    const clean = n => String(n).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31);
+    const f = (name, s) => ({ name, data: enc.encode(s) });
+    const files = [
+      f('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`),
+      f('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+      f('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${esc(clean(s.name))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${sheets.some(s => s.autoFilter) ? `<definedNames>${sheets.map((s, i) => s.autoFilter && s.rows.length > s.freeze ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${esc(clean(s.name))}'!$A$${s.freeze}:$${colName((s.rows[s.freeze - 1] || []).length - 1)}$${s.rows.length}</definedName>` : '').join('')}</definedNames>` : ''}</workbook>`),
+      f('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+      f('xl/styles.xml', styles),
+      ...sheets.map((s, i) => f(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s))),
+    ];
+    return zip(files);
+  }
+  return { build };
+})();
+
+/* ---- 導出完整 Excel 報告 ---- */
+document.addEventListener('click', e => { const b = e.target.closest('[data-xls]'); if (b) { e.preventDefault(); exportDialog(); } });
+function exportDialog() {
+  let r = A.range || 'event';
+  const m = modal({ title: '導出 Excel 報告',
+    body: `<div class="lab" style="margin-bottom:8px">期間</div>
+      <div class="seg" id="xr" style="flex-wrap:wrap">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button type="button" data-r="${k}" class="${r === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <p class="note" style="margin-top:16px">一份檔案包含：摘要、每日銷售、訂單、訂單明細、品項統計、個人績效、付款方式、庫存現況、庫存異動。<br>訂單裡有客人的姓名、電話與地址，請小心保管、不要隨意轉傳。</p>`,
+    foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="xgo">下載 Excel</button>' });
+  $$('#xr button', m).forEach(b => b.onclick = () => { r = b.dataset.r; $$('#xr button', m).forEach(x => x.classList.toggle('on', x === b)); });
+  $('#xgo', m).onclick = async () => {
+    const g = $('#xgo', m); g.disabled = true; g.textContent = '產生中…';
+    try { await exportExcel(r); m.close(); toast('已下載 Excel 報告'); }
+    catch (er) { toast('匯出失敗：' + (er.message || er), 'err'); g.disabled = false; g.textContent = '下載 Excel'; }
+  };
+}
+async function exportExcel(range) {
+  const d = A.d, st = d.settings, unit = st.unit || '隻';
+  const p2 = n => String(n).padStart(2, '0'), dt = t => { if (!t) return ''; const x = new Date(t); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}`; };
+  const day = t => dt(t).slice(0, 10), H = a => a.map(v => ({ v, s: 'h' })), N = v => Number(v) || 0;
+  const RL = { event: '活動期間', today: '今天', '7d': '最近 7 天', '30d': '最近 30 天', all: '全部' };
+  const [a, b] = rangeOf(range), inR = o => o.time >= a && o.time < b && (range !== 'event' || !d.sessions.length || d.sessions.some(s => s.id === o.sessionId));
+  const orders = d.orders.filter(inR).sort((x, y) => x.time - y.time), oset = new Set(orders.map(o => o.orderId));
+  const ok = orders.filter(counted), okSet = new Set(ok.map(o => o.orderId));
+  const items = d.items.filter(i => oset.has(i.orderId)).sort((x, y) => x.time - y.time);
+  const vItems = items.filter(i => okSet.has(i.orderId) && i.status !== '作廢');
+  const pmap = {}; d.products.forEach(p => pmap[p.id] = p);
+  const locName = id => (d.locations.find(l => l.id === id) || {}).name || id;
+  const unconf = orders.filter(o => o.status !== '作廢' && !o.confirmed), voids = orders.filter(o => o.status === '作廢');
+  const sum = (arr, f) => arr.reduce((t, x) => t + N(f(x)), 0);
+  const rev = sum(ok, o => o.total), units = sum(ok, o => o.units), pre = sum(ok, o => o.preUnits);
+  const sessIn = d.sessions.filter(s => range === 'event' || (new Date(s.date + 'T00:00').getTime() >= a && new Date(s.date + 'T00:00').getTime() < b));
+  const target = sum(sessIn, s => s.target);
+  const sheets = [];
+  // 1 摘要
+  const byPay = {}; ok.forEach(o => { const k = o.payment || '—'; (byPay[k] = byPay[k] || { n: 0, v: 0 }); byPay[k].n++; byPay[k].v += N(o.collected); });
+  sheets.push({ name: '摘要', widths: [26, 18, 30, 16], rows: [
+    [{ v: (st.appName || '-ish') + ' 銷售報告', s: 't' }],
+    [{ v: `期間：${RL[range] || range}${orders.length ? `（${day(orders[0].time)} ～ ${day(orders[orders.length - 1].time)}）` : ''}　產生時間：${dt(Date.now())}　產生者：${d.me.email}`, s: 'g' }],
+    [],
+    H(['項目', '數值', '說明']),
+    ['已計入訂單（筆）', ok.length, '已確認收款、未作廢'],
+    [`售出現貨（${unit}）`, units], ['營收（NT$）', rev], ['客單價（NT$）', ok.length ? Math.round(rev / ok.length) : 0],
+    ['組合組數', sum(ok, o => o.sets)],
+    [`預購登記（${unit}）`, pre, '不計入售出'], ['預購金額（NT$）', sum(ok, o => o.preorderAmount)],
+    ['未確認收款（筆）', unconf.length, '尚未計入'], ['未確認收款金額（NT$）', sum(unconf, o => o.collected)],
+    ['作廢（筆）', voids.length],
+    ...(target ? [[`目標（${unit}）`, target, sessIn.length + ' 個場次'], ['目標達成率', { v: units / target, s: 'p' }]] : []),
+    [], [{ v: '付款方式', s: 'b' }], H(['付款方式', '筆數', '收款金額（NT$）']),
+    ...Object.entries(byPay).sort((x, y) => y[1].v - x[1].v).map(([k, v]) => [k, v.n, v.v]),
+  ] });
+  // 2 每日銷售（日期 × 場次）
+  const prods = d.products, dayKey = o => day(o.time) + '|' + (o.sessionId || '');
+  const rowsD = {}; const ensure = (k, date, sid) => rowsD[k] || (rowsD[k] = { date, sid, per: {}, sets: 0, units: 0, rev: 0, pre: 0, n: 0 });
+  sessIn.forEach(s => ensure(s.date + '|' + s.id, s.date.replace(/\//g, '-'), s.id));
+  ok.forEach(o => { const s = d.sessions.find(x => x.id === o.sessionId); const r = ensure(s ? s.date + '|' + s.id : dayKey(o), s ? s.date : day(o.time), o.sessionId || ''); r.units += N(o.units); r.rev += N(o.total); r.pre += N(o.preUnits); r.sets += N(o.sets); r.n++; });
+  vItems.filter(i => i.kind === '現貨').forEach(i => { const o = ok.find(x => x.orderId === i.orderId); const s = o && d.sessions.find(x => x.id === o.sessionId); const r = rowsD[s ? s.date + '|' + s.id : dayKey(o || i)]; if (r) r.per[i.productId] = (r.per[i.productId] || 0) + N(i.qty); });
+  const dRows = Object.values(rowsD).sort((x, y) => (x.date + x.sid).localeCompare(y.date + y.sid));
+  sheets.push({ name: '每日銷售', freeze: 1, autoFilter: true, rows: [
+    H(['日期', '場次', `預估（${unit}）`, ...prods.map(p => `${p.name}${p.spec ? '／' + p.spec : ''}（${unit}）`), '組合組數', '訂單（筆）', `售出合計（${unit}）`, '營收（NT$）', '達成率', `預購（${unit}）`, '備註']),
+    ...dRows.map(r => { const s = d.sessions.find(x => x.id === r.sid); return [r.date, s ? s.name : '一般銷售', s ? N(s.target) : '', ...prods.map(p => r.per[p.id] || 0), r.sets, r.n, r.units, r.rev, s && N(s.target) ? { v: r.units / N(s.target), s: 'p' } : '', r.pre, s ? s.note || '' : ''];}),
+    [{ v: '合計', s: 'b' }, '', { v: sum(dRows, r => { const s = d.sessions.find(x => x.id === r.sid); return s ? s.target : 0; }), s: 'bn' }, ...prods.map(p => ({ v: sum(dRows, r => r.per[p.id]), s: 'bn' })), { v: sum(dRows, r => r.sets), s: 'bn' }, { v: sum(dRows, r => r.n), s: 'bn' }, { v: units, s: 'bn' }, { v: rev, s: 'bn' }, target ? { v: units / target, s: 'p' } : '', { v: pre, s: 'bn' }, ''],
+  ] });
+  // 3 訂單
+  const tName = st.transferName || '轉帳';
+  sheets.push({ name: '訂單', freeze: 1, autoFilter: true, rows: [
+    H(['時間', '訂單編號', '狀態', '計入統計', '收款確認', '確認人', '確認時間', '銷售人員', '裝置', '場次', '倉儲', '付款方式', '付款狀態', '轉帳末三碼', '轉入帳戶', `現貨（${unit}）`, `預購（${unit}）`, '組合組數', '組合內容', '小計', '折扣', '營收', '預購金額', '本次收款', '現金實收', '找零', '客人', '電話', '地址', '備註', '最後修改']),
+    ...orders.map(o => [dt(o.time), o.orderId, o.status || '正常', counted(o) ? '是' : '否', o.status === '作廢' ? '' : o.confirmed ? '已確認' : '未確認', o.confirmedBy || '', dt(o.confirmedAt), o.staffName, o.device || '', o.sessionName || '', o.locationName || locName(o.locationId), o.payment,
+      o.payStatus || '', o.transferLast3 || (o.payment === tName ? '' : ''), o.transferAccount || '', N(o.units), N(o.preUnits), N(o.sets), o.setsText || '', N(o.subtotal), N(o.discount), N(o.total), N(o.preorderAmount), N(o.collected),
+      o.cashReceived === '' || o.cashReceived == null ? '' : N(o.cashReceived), o.change === '' || o.change == null ? '' : N(o.change), o.customer || '', o.phone || '', o.address || '', o.note || '', dt(o.editedAt)]),
+  ] });
+  // 4 訂單明細
+  const oById = {}; orders.forEach(o => oById[o.orderId] = o);
+  sheets.push({ name: '訂單明細', freeze: 1, autoFilter: true, rows: [
+    H(['時間', '訂單編號', '品項', '類型', '數量', '原價', '金額（分攤組合價後）', '明細狀態', '計入統計', '銷售人員', '場次', '倉儲', '付款方式']),
+    ...items.map(i => { const o = oById[i.orderId] || {}; return [dt(i.time), i.orderId, i.productName, i.kind, N(i.qty), N(i.listPrice), N(i.amount), i.status === '待確認' && okSet.has(i.orderId) ? '正常' : i.status, okSet.has(i.orderId) && i.status !== '作廢' ? '是' : '否', i.staffName, o.sessionName || '', locName(i.locationId), o.payment || '']; }),
+  ] });
+  // 5 品項統計
+  const pst = {}; vItems.forEach(i => { const r = pst[i.productId] || (pst[i.productId] = { live: 0, pre: 0, rev: 0, preRev: 0 }); if (i.kind === '預購') { r.pre += N(i.qty); r.preRev += N(i.amount); } else { r.live += N(i.qty); r.rev += N(i.amount); } });
+  sheets.push({ name: '品項統計', freeze: 1, rows: [
+    H(['品項', '規格', `售出現貨（${unit}）`, '營收（NT$）', `預購（${unit}）`, '預購金額（NT$）', '售價', `目前庫存（${unit}）`]),
+    ...prods.map(p => { const r = pst[p.id] || {}; return [p.name, p.spec || '', N(r.live), N(r.rev), N(r.pre), N(r.preRev), N(p.price), stockTotal(d.stock, p.id)]; }),
+    [{ v: '合計', s: 'b' }, '', { v: sum(Object.values(pst), r => r.live), s: 'bn' }, { v: sum(Object.values(pst), r => r.rev), s: 'bn' }, { v: sum(Object.values(pst), r => r.pre), s: 'bn' }, { v: sum(Object.values(pst), r => r.preRev), s: 'bn' }],
+  ] });
+  // 6 個人績效
+  const pr = perfRows(d, range);
+  sheets.push({ name: '個人績效', freeze: 1, rows: [
+    H(['人員', '狀態', '訂單（筆）', `售出（${unit}）`, '營收（NT$）', '營收佔比', '客單價（NT$）', `預購（${unit}）`, '未確認（筆）', '作廢（筆）', '最近一筆']),
+    ...pr.map(r => [r.name, r.active ? '啟用' : '停用', r.n, r.units, r.rev, rev ? { v: r.rev / rev, s: 'p' } : '', r.n ? Math.round(r.rev / r.n) : 0, r.pre, r.unconf, r.voids, dt(r.last)]),
+  ] });
+  // 7 庫存現況
+  sheets.push({ name: '庫存現況', freeze: 1, rows: [
+    H(['品項', '規格', ...d.locations.map(l => l.name), '合計', '安全庫存']),
+    ...prods.map(p => [p.name, p.spec || '', ...d.locations.map(l => N((d.stock[p.id] || {})[l.id])), stockTotal(d.stock, p.id), p.safety === '' ? N(st.lowStock) : N(p.safety)]),
+    [{ v: `資料時間：${dt(Date.now())}`, s: 'g' }],
+  ] });
+  // 8 庫存異動（完整紀錄，依期間篩選）
+  let log = []; try { log = await api('apiExportLog'); } catch (e) { log = d.stockLog; }
+  log = log.filter(l => l.time >= a && l.time < b).sort((x, y) => x.time - y.time);
+  sheets.push({ name: '庫存異動', freeze: 1, autoFilter: true, rows: [
+    H(['時間', '品項', '位置', '變動', '結存', '原因', '相關訂單']),
+    ...log.map(l => [dt(l.time), l.productName, l.locationName, N(l.delta), N(l.balance), l.reason, l.ref || '']),
+  ] });
+  const bytes = XL.build(sheets);
+  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const now = new Date(), fn = `${st.appName || '-ish'}銷售報告_${RL[range] || range}_${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}-${p2(now.getHours())}${p2(now.getMinutes())}.xlsx`;
+  const url = URL.createObjectURL(blob), el = document.createElement('a'); el.href = url; el.download = fn; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return fn;
+}
+
 /* ---- QR code ---- */
 const QRLIB = 'https:\/\/cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.5.2/qrcode.min.js';
 let qrP;
@@ -2611,8 +2804,8 @@ function cardLabels(root = document) {
 new MutationObserver(() => { const am = document.getElementById('am'); if (am) cardLabels(am); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 const head = (crumb, title, desc, right = '') => `<div class="lab crumb">後台 / ${esc(crumb)}</div><div class="a-head"><div class="tt"><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${right}</div>`;
 /* 計入統計：未作廢且已確認收款（未確認的訂單不算售出、營收，也還沒扣庫存） */
-const validItems = () => A.d.items.filter(i => i.status !== '作廢' && i.status !== '待確認');
 const counted = o => o.status !== '作廢' && o.confirmed;
+const validItems = () => { const ok = new Set(A.d.orders.filter(counted).map(o => o.orderId)); return A.d.items.filter(i => i.status !== '作廢' && ok.has(i.orderId)); };
 const validOrders = () => A.d.orders.filter(counted);
 const prodLabel = (p, all) => { const same = all.filter(x => x.name === p.name).length > 1; return same && p.spec ? p.spec : p.spec ? p.name + ' ' + p.spec : p.name; };
 
@@ -2655,7 +2848,7 @@ function vDash() {
   const c = (v, cls = 'r n') => `<td class="${cls}">${v}</td>`;
   const payE = Object.entries(byPay).sort((a, b) => b[1] - a[1]), payMax = Math.max(1, ...payE.map(x => x[1]));
 
-  $('#am').innerHTML = head('總覽', st.eventName || '銷售總覽', esc(st.eventNote || (ss.length ? '' : '尚未設定活動場次，以下為全部銷售。到「活動與目標」新增場次與目標。')), '<button class="btn line" id="toEvent">編輯場次與目標 →</button>')
+  $('#am').innerHTML = head('總覽', st.eventName || '銷售總覽', esc(st.eventNote || (ss.length ? '' : '尚未設定活動場次，以下為全部銷售。到「活動與目標」新增場次與目標。')), '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" data-xls>導出 Excel</button><button class="btn line" id="toEvent">編輯場次與目標 →</button></div>')
     + `<div class="kpis">
       <div class="kpi main"><span class="lab">目標達成率</span><b class="n">${target ? p + '%' : '—'}</b><div class="bar"><i style="width:${Math.min(100, p)}%"></i></div><span class="s">目標 ${fmtN(target)} ${esc(unit)}</span></div>
       <div class="kpi"><span class="lab">累計售出（${esc(unit)}）</span><b class="n">${fmtN(sold)}</b><span class="s">${fmtN(evOrders.length)} 筆訂單</span></div>
@@ -2737,7 +2930,7 @@ function vOrders() {
   list = list.slice().sort((x, y) => y.time - x.time);
   const ok = list.filter(counted);
   const staffs = [...new Set(d.orders.map(o => o.staffName))];
-  $('#am').innerHTML = head('訂單', '訂單', `${fmtN(ok.length)} 筆 · 售出 ${fmtN(ok.reduce((s, o) => s + Number(o.units), 0))} ${esc(st.unit)} · 營收 ${money(ok.reduce((s, o) => s + Number(o.total), 0))}${list.filter(o => o.status === '作廢').length ? ` · 另有 ${list.filter(o => o.status === '作廢').length} 筆作廢` : ''}${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length ? ` · <span style="color:var(--amb)">${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length} 筆待付款</span>` : ''}${list.filter(o => o.status !== '作廢' && !o.confirmed).length ? ` · <span style="color:var(--amb)">另有 ${list.filter(o => o.status !== '作廢' && !o.confirmed).length} 筆未確認收款（未計入）</span>` : ''}`)
+  $('#am').innerHTML = head('訂單', '訂單', `${fmtN(ok.length)} 筆 · 售出 ${fmtN(ok.reduce((s, o) => s + Number(o.units), 0))} ${esc(st.unit)} · 營收 ${money(ok.reduce((s, o) => s + Number(o.total), 0))}${list.filter(o => o.status === '作廢').length ? ` · 另有 ${list.filter(o => o.status === '作廢').length} 筆作廢` : ''}${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length ? ` · <span style="color:var(--amb)">${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length} 筆待付款</span>` : ''}${list.filter(o => o.status !== '作廢' && !o.confirmed).length ? ` · <span style="color:var(--amb)">另有 ${list.filter(o => o.status !== '作廢' && !o.confirmed).length} 筆未確認收款（未計入）</span>` : ''}`, '<button class="btn pri" data-xls>導出 Excel</button>')
     + `<div class="row" style="flex-wrap:wrap;margin-bottom:20px">
       <div class="seg" id="rg">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <select class="inp" id="fs" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部人員</option>${staffs.map(s => `<option ${s === A.staff ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
