@@ -3,14 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>-ish 銷售系統</title>
+<title>-ish銷售系統終端</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
-<meta name="apple-mobile-web-app-title" content="-ish">
+<meta name="apple-mobile-web-app-title" content="-ish銷售系統終端">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAACHUlEQVR42u2UTUhUURTH/+e+9+Z75tEYgQuRMIxqURQUumhhxARBkEQEEUnRFy2CIIkwKojZSIVQBEMQRCsRXBQFA60K0VaVFUESZoFBpG8+G9+8c08LJ6hp0llkbuasLvfcy+9/zv/eQyKCpQyFJY4GoAFoAOoCiID5r1mtF75NyzoqtIZod3zMuXqqolSksmCGiBTz2evndGamslMXQDPYA3sQAQGklB034qvmmwUiKAWvDMMAkcyVSs8ek+UDAMOoCTD/IP5yTouTPM3TH/1bu6AURHTmW/ZmH3+eVDE7drZfRWwVW5G7k5wbSQe2746evAQiEC1UQe72ZefKMaevxx0fA1G4+6h/247v6UEAICoMpbyJN023HlhrN7kvRhAI8ddps6XNPj9QGEqVP7wFUZXt1RX4NnbofBbMxspmANa6zdBcevoI7IFUoGNn6cnw7IVDga69wcR+nZlRdlNw1wEKhs01GyTnLN4if2fiN5OJyPKRacEwAZit7fGBYffVaP5uvzf5Lnr8IiBSyJI/CC01bTBrmCwABMqASPHh/fLr597U+/y9a/7OhPtytJQetHtvmC1tUswDqDwhpSQ3C69cv8kCEIj4yydYvtCew97UhLV+S7j7iOSdXCpprm6P9PRK2Y0cPEOhKIDQvhNGc+u8Vf/1o5mL5JmBnwqUAikwgwARKANEYK60nhlKVclf9lHRADQADcC/iR8BgOLMYzyyDgAAAABJRU5ErkJggg==">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>/* 網頁名稱（分頁標題、加入主畫面的名稱）：後台／銷售終端／付款頁 */
+(function () { var q = location.search, adm = /[?&]page=admin(&|$)/.test(q), pay = /[?&]pay=/.test(q);
+  var t = adm ? '-ish銷售系統後台' : pay ? '-ish 付款' : '-ish銷售系統終端';
+  document.title = t; document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', t);
+  if (adm) document.querySelector('link[rel="manifest"]').setAttribute('href', 'admin.webmanifest'); })();</script>
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <script>
 /* 網站設定：firebase ＝ Firebase 網頁應用程式設定；payUrl ＝ 綠界雲端函式網址。留空時只能用「本機預覽」。 */
