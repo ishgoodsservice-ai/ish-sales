@@ -1530,6 +1530,52 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .demo a.on{background:#fff;color:var(--ink)}
 .demo+#app .a-side{height:calc(100vh - 40px)}
 @media (max-width:860px){.demo+#app .a-side{height:auto}}
+
+/* ===== 後台：手機版 ===== */
+.nav.macc{display:none}
+@media (max-width:860px){
+  .a-side{position:sticky;top:0;z-index:20;background:var(--bg,#fff)}
+  .a-side .logo{--lh:11px}
+  .nav.macc{display:flex;margin-left:auto;position:sticky;right:0;background:var(--bg,#fff);box-shadow:-10px 0 10px -6px rgba(0,0,0,.12)}
+  .pnm{white-space:nowrap}
+  .scroll:has(> table.mcard), .slog{overflow:visible !important;max-height:none !important}
+  table.mcard{min-width:0 !important;width:100%}
+  table.mcard thead{display:none}
+  table.mcard tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:5px;padding:14px 0;border-bottom:1px solid var(--line)}
+  table.mcard td{display:block;grid-column:1/-1;border:none !important;padding:0 !important;min-width:0 !important;max-width:none !important;white-space:normal !important;text-align:left;font-size:14px}
+  table.mcard td:empty{display:none}
+  table.mcard td[data-label]:not(.mtl):not(.mtl2):not(.mtr):not(.mact):not(.mnl):not(.mfull){position:relative;padding-left:84px !important}
+  table.mcard td[data-label]:not(.mtl):not(.mtl2):not(.mtr):not(.mact):not(.mnl):not(.mfull)::before{content:attr(data-label);position:absolute;left:0;top:2px;width:78px;color:var(--ink3);font-size:12px;line-height:1.35}
+  table.ocard tr{row-gap:3px}
+  table.mcard td.mnl{font-size:13px;color:var(--ink2);grid-column:1}
+  table.mcard td.mnr{grid-column:2;text-align:right !important}
+  table.ocard td.mnl .lab{display:none}
+  table.mcard td.mtl .lab{font-size:11px;white-space:nowrap}
+  table.mcard td:not(.mtr):not(.mnr):not(.mact){text-align:left !important}
+  table.mcard td.mtl{grid-column:1;grid-row:1;font-size:15px}
+  table.mcard td.mtr{grid-column:2;grid-row:1;text-align:right;font-size:18px;white-space:nowrap !important}
+  table.mcard td.mact{text-align:right}
+  table.mcard td .btn.sm{min-height:36px}
+  table.mkv td{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  table.mkv td[data-label]:not(.mtl):not(.mtl2):not(.mtr):not(.mact):not(.mnl):not(.mfull){padding-left:0 !important}
+  table.mkv td.mtl{display:block}
+  table.mkv td.mtl2{grid-column:1/-1;font-size:16px;font-weight:500;margin-bottom:4px}
+  table.mcard td::before{text-align:left}
+  table.mkv td[data-label]:not(.mtl):not(.mtl2):not(.mtr):not(.mact):not(.mnl):not(.mfull)::before{position:static;width:auto;font-size:13px}
+  table.mkv td.ed input{width:150px;text-align:right;padding:6px 8px}
+  table.mkv tfoot tr{border-bottom:none;border-top:1px solid var(--ink)}
+  table.ocard tr.void{opacity:.55}
+  table.mcard td.mfull{font-size:13px}
+  table.scard td[data-label]{font-size:13px}
+  .slog:not(.all) table.scard tbody tr:nth-child(n+21){display:none}
+  .mmore{margin-top:12px}
+  table.smat .thumb{display:none}
+  table.smat .msafe{display:none}
+  table.smat th, table.smat td{padding-left:4px;padding-right:4px}
+  table.smat td:first-child{padding-left:0}
+}
+.mmore{display:none}
+@media (max-width:860px){.mmore{display:inline-flex}}
 </style>
 </head>
 <body>
@@ -2537,13 +2583,27 @@ function renderAdmin() {
   app.innerHTML = `<div class="a">
     <aside class="a-side">${logoHTML(d.settings, 16)}
       ${VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}
+      <button class="nav macc" id="macc" type="button">帳號</button>
       <div class="me"><span class="lab">Google 帳號</span><br>${esc(d.me.email)}${REMOTE ? '<br><button class="btn sm line" id="logout" style="margin-top:10px">登出</button>' : ''}</div>
     </aside><main class="a-main" id="am"></main></div>`;
   const lo = $('#logout'); if (lo) lo.onclick = adminLogout;
-  $$('.nav').forEach(b => b.onclick = () => { A.view = b.dataset.v; store.set('aview', A.view); renderAdmin(); window.scrollTo(0, 0); });
+  $$('.nav[data-v]').forEach(b => b.onclick = () => { A.view = b.dataset.v; store.set('aview', A.view); renderAdmin(); window.scrollTo(0, 0); });
+  // 手機：目前頁籤捲到看得見；「帳號」放登出與變更密碼
+  const on = $('.nav.on'); if (on && innerWidth <= 860) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+  $('#macc').onclick = () => { const m = modal({ title: '帳號', body: `<div class="lab">Google 帳號</div><p style="margin:6px 0 18px;word-break:break-all">${esc(d.me.email)}</p>`,
+    foot: `${REMOTE ? '<button class="btn line" id="mpw">變更後台密碼</button><span class="sp"></span><button class="btn danger" id="mlo">登出</button>' : '<span class="sp"></span><button class="btn line" data-close>關閉</button>'}` });
+    const a = $('#mpw', m), b = $('#mlo', m); if (a) a.onclick = () => { m.close(); changePwDialog(); }; if (b) b.onclick = () => { m.close(); adminLogout(); }; };
   ({ dash: vDash, orders: vOrders, products: vProducts, stock: vStock, event: vEvent, people: vPeople, appset: vAppSet, materials: vMaterials, system: vSystem }[A.view] || vDash)();
   window.scrollTo(0, y);
 }
+/* 手機卡片版表格：把表頭文字放到每格的 data-label */
+function cardLabels(root = document) {
+  $$('table.mcard', root).forEach(t => {
+    const hs = $$('thead th', t).map(th => th.textContent.replace(/\s+/g, ' ').trim());
+    $$('tbody tr, tfoot tr', t).forEach(tr => [...tr.children].forEach((td, i) => { if (!td.hasAttribute('data-label') && hs[i] && !td.hasAttribute('colspan')) td.setAttribute('data-label', hs[i]); }));
+  });
+}
+new MutationObserver(() => { const am = document.getElementById('am'); if (am) cardLabels(am); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 const head = (crumb, title, desc, right = '') => `<div class="lab crumb">後台 / ${esc(crumb)}</div><div class="a-head"><div class="tt"><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${right}</div>`;
 /* 計入統計：未作廢且已確認收款（未確認的訂單不算售出、營收，也還沒扣庫存） */
 const validItems = () => A.d.items.filter(i => i.status !== '作廢' && i.status !== '待確認');
@@ -2599,17 +2659,17 @@ function vDash() {
       <div class="kpi"><span class="lab">預購登記累計（${esc(unit)}）</span><b class="n">${fmtN(pre)}</b><span class="s">不計入售出</span></div>
     </div>
     <div class="box"><h3>每日銷售登記<span class="sp"></span><span class="lab">黃色欄位可直接修改 · 其餘自動計算</span></h3>
-      ${ss.length ? `<div class="scroll"><table class="t daily"><thead><tr><th>日期</th><th style="min-width:150px">場次</th><th class="r">預估售出<br>（${esc(unit)}）</th>
+      ${ss.length ? `<div class="scroll"><table class="t daily mcard mkv"><thead><tr><th>日期</th><th style="min-width:150px">場次</th><th class="r">預估售出<br>（${esc(unit)}）</th>
         ${cols.map(x => `<th class="r" title="${esc(pname(x))}">${esc(prodLabel(x, cols))}<br>（${esc(unitOf(st, x))}）</th>`).join('')}
         ${bcols.map(b => `<th class="r">其中 ${esc(b.name)}<br>（組）</th>`).join('')}
         <th class="r">售出合計<br>（${esc(unit)}）</th><th class="r">營收<br>（NT$）</th><th class="r">達成率</th>${st.allowPreorder ? `<th class="r">預購登記<br>（${esc(unit)}）</th>` : ''}<th style="min-width:240px">備註</th></tr></thead><tbody>
-        ${rows.map(r => `<tr${r.s.date === today ? ' style="font-weight:500"' : ''}><td class="n">${md(r.s.date)}${r.s.date === today ? ' <span class="tag ac">今天</span>' : ''}</td><td>${esc(r.s.name)}</td>
+        ${rows.map(r => `<tr${r.s.date === today ? ' style="font-weight:500"' : ''}><td class="n mtl">${md(r.s.date)}${r.s.date === today ? ' <span class="tag ac">今天</span>' : ''}</td><td class="mtl2">${esc(r.s.name)}</td>
           <td class="ed"><input class="r n" type="number" data-st="${esc(r.s.id)}" value="${r.s.target}"></td>
           ${r.per.map(v => c(fmtN(v))).join('')}${r.sets.map(v => c(fmtN(v))).join('')}
           ${c(fmtN(r.units))}${c(fmtN(r.rev))}${c(r.s.target ? pct(r.units, r.s.target) + '%' : '—')}${st.allowPreorder ? c(fmtN(r.pre)) : ''}
           <td class="ed"><input data-sn="${esc(r.s.id)}" value="${esc(r.s.note)}" placeholder="—" style="min-width:230px"></td></tr>`).join('')}
-        ${hasOther ? `<tr class="faint"><td></td><td>一般銷售（非場次）</td><td class="r">—</td>${other.per.map(v => c(fmtN(v))).join('')}${other.sets.map(v => c(fmtN(v))).join('')}${c(fmtN(other.units))}${c(fmtN(other.rev))}<td class="r">—</td>${st.allowPreorder ? c(fmtN(other.pre)) : ''}<td></td></tr>` : ''}
-        </tbody><tfoot><tr><td></td><td>合計</td>${c(fmtN(tot.target))}${tot.per.map(v => c(fmtN(v))).join('')}${tot.sets.map(v => c(fmtN(v))).join('')}${c(fmtN(tot.units))}${c(fmtN(tot.rev))}${c(tot.target ? pct(tot.units, tot.target) + '%' : '—')}${st.allowPreorder ? c(fmtN(tot.pre)) : ''}<td></td></tr></tfoot></table></div>`
+        ${hasOther ? `<tr class="faint"><td></td><td class="mtl2">一般銷售（非場次）</td><td class="r">—</td>${other.per.map(v => c(fmtN(v))).join('')}${other.sets.map(v => c(fmtN(v))).join('')}${c(fmtN(other.units))}${c(fmtN(other.rev))}<td class="r">—</td>${st.allowPreorder ? c(fmtN(other.pre)) : ''}<td></td></tr>` : ''}
+        </tbody><tfoot><tr><td></td><td class="mtl2">合計</td>${c(fmtN(tot.target))}${tot.per.map(v => c(fmtN(v))).join('')}${tot.sets.map(v => c(fmtN(v))).join('')}${c(fmtN(tot.units))}${c(fmtN(tot.rev))}${c(tot.target ? pct(tot.units, tot.target) + '%' : '—')}${st.allowPreorder ? c(fmtN(tot.pre)) : ''}<td></td></tr></tfoot></table></div>`
       : '<p class="muted">還沒有活動場次。</p>'}
     </div>
     ${ss.length ? `<div class="box"><h3>每日售出與預估<span class="sp"></span><span class="lab">▮ 售出　┄ 預估</span></h3><div class="fig" id="fig"><svg></svg><div class="tip" id="tip"></div></div></div>` : ''}
@@ -2680,14 +2740,14 @@ function vOrders() {
       <select class="inp" id="fc" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部收款確認</option><option value="no" ${A.conf === 'no' ? 'selected' : ''}>未確認收款</option><option value="yes" ${A.conf === 'yes' ? 'selected' : ''}>已確認收款</option></select>
       <input class="inp" id="q" placeholder="搜尋品項、人員、客人、裝置…" style="width:260px;min-height:38px;padding:6px 10px;font-size:14px" value="${esc(A.q)}">
     </div>
-    <div class="scroll"><table class="t" style="min-width:1240px"><thead><tr><th>時間</th><th>來源</th><th>場次</th><th>品項</th><th class="r">組</th><th class="r">營收</th><th class="r">預購</th><th>付款／收款</th><th>收款確認</th><th style="white-space:nowrap">客人／地址／備註</th><th></th></tr></thead><tbody>
-    ${list.slice(0, 600).map(o => `<tr class="${o.status === '作廢' ? 'void' : ''}"><td class="n" style="white-space:nowrap">${fmtDT(o.time)}<br><span class="lab">${esc(o.orderId)}</span></td>
-      <td>${esc(o.staffName)}<br><span class="lab">${esc(o.device)}</span></td><td style="white-space:nowrap">${esc(o.sessionName)}</td>
+    <div class="scroll"><table class="t mcard ocard" style="min-width:1240px"><thead><tr><th>時間</th><th>來源</th><th>場次</th><th>品項</th><th class="r">組</th><th class="r">營收</th><th class="r">預購</th><th>付款／收款</th><th>收款確認</th><th style="white-space:nowrap">客人／地址／備註</th><th></th></tr></thead><tbody>
+    ${list.slice(0, 600).map(o => `<tr class="${o.status === '作廢' ? 'void' : ''}"><td class="n mtl" style="white-space:nowrap">${fmtDT(o.time)}<br><span class="lab">${esc(o.orderId)}</span></td>
+      <td class="mnl">${esc(o.staffName)}<br><span class="lab">${esc(o.device)}</span></td><td class="mnl mnr" style="white-space:nowrap">${esc(o.sessionName)}</td>
       <td style="white-space:nowrap">${(itemsBy[o.orderId] || []).map(i => `${esc(i.productName)} <span class="faint n">×${i.qty}</span>${i.kind === '預購' ? ' <span class="tag amb">預購</span>' : ''}`).join('<br>')}</td>
-      <td class="r n">${Number(o.sets) || ''}</td><td class="r n">${money(o.total)}</td><td class="r n">${Number(o.preorderAmount) ? money(o.preorderAmount) : ''}</td><td style="white-space:nowrap">${esc(o.payment)}${o.transferLast3 ? `<br><span class="lab">末三碼 ${esc(o.transferLast3)}</span>` : ''}${o.payStatus && o.payStatus !== '已收款' ? `<br><span class="tag ${PAYTAG[o.payStatus] || ''}">${esc(o.payStatus)}</span>` : ''}${o.cashReceived !== '' && o.cashReceived != null ? `<br><span class="lab">實收 ${fmtN(o.cashReceived)}／找 ${fmtN(o.change)}</span>` : ''}</td>
+      <td class="r n">${Number(o.sets) || ''}</td><td class="r n mtr">${money(o.total)}</td><td class="r n">${Number(o.preorderAmount) ? money(o.preorderAmount) : ''}</td><td style="white-space:nowrap">${esc(o.payment)}${o.transferLast3 ? `<br><span class="lab">末三碼 ${esc(o.transferLast3)}</span>` : ''}${o.payStatus && o.payStatus !== '已收款' ? `<br><span class="tag ${PAYTAG[o.payStatus] || ''}">${esc(o.payStatus)}</span>` : ''}${o.cashReceived !== '' && o.cashReceived != null ? `<br><span class="lab">實收 ${fmtN(o.cashReceived)}／找 ${fmtN(o.change)}</span>` : ''}</td>
       <td style="white-space:nowrap">${o.status === '作廢' ? '' : o.confirmed ? `<span class="tag ok">已確認</span><br><span class="lab">${esc(o.confirmedBy || '—')}${o.confirmedAt ? ' ' + fmtDT(o.confirmedAt) : ''}</span>` : `<span class="tag amb">未確認</span><br><button class="btn sm line" data-acf="${esc(o.orderId)}" style="margin-top:4px">標記已確認</button>`}</td>
       <td style="min-width:200px;max-width:300px">${esc([o.customer, o.phone].filter(Boolean).join(' '))}${o.address ? `<br><span class="faint">${esc(o.address)}</span>` : ''}${o.note ? `<br><span class="faint">${esc(o.note)}</span>` : ''}${o.editedAt ? `<br><span class="tag">已修改 ${fmtDT(o.editedAt)}</span>` : ''}</td>
-      <td class="r">${o.status === '作廢' ? '<span class="tag">已作廢</span>' : `<button class="btn sm danger" data-void="${esc(o.orderId)}">作廢</button>`}</td></tr>`).join('') || '<tr><td colspan="11" class="faint" style="text-align:center;padding:48px">沒有符合的訂單</td></tr>'}
+      <td class="r mact">${o.status === '作廢' ? '<span class="tag">已作廢</span>' : `<button class="btn sm danger" data-void="${esc(o.orderId)}">作廢</button>`}</td></tr>`).join('') || '<tr><td colspan="11" class="faint" style="text-align:center;padding:48px">沒有符合的訂單</td></tr>'}
     </tbody></table></div>${list.length > 600 ? '<p class="lab">只顯示最近 600 筆。</p>' : ''}`;
   $$('#rg button').forEach(x => x.onclick = () => { A.range = x.dataset.r; vOrders(); });
   $('#fs').onchange = e => { A.staff = e.target.value; vOrders(); };
@@ -2788,21 +2848,22 @@ function vStock() {
   const d = A.d, low = Number(d.settings.lowStock) || 0;
   const locTot = l => d.products.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0);
   $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '點數字可以入庫、盤點或調撥。銷售時會從銷售人員選的倉儲自動扣除。')
-    + `<div class="box"><h3>庫存<span class="sp"></span><span class="lab">品項 × 倉儲</span></h3><div class="scroll"><table class="t"><thead><tr><th>品項</th>${d.locations.map(l => `<th class="r">${esc(l.name)}</th>`).join('')}<th class="r">合計</th><th class="r">安全庫存</th></tr></thead><tbody>
+    + `<div class="box"><h3>庫存<span class="sp"></span><span class="lab">品項 × 倉儲</span></h3><div class="scroll"><table class="t smat"><thead><tr><th>品項</th>${d.locations.map(l => `<th class="r">${esc(l.name)}</th>`).join('')}<th class="r">合計</th><th class="r msafe">安全庫存</th></tr></thead><tbody>
     ${d.products.map(p => { const sf = p.safety === '' ? low : p.safety, tot = stockTotal(d.stock, p.id);
-      return `<tr><td><div class="row">${thumbHTML(p)}<span>${esc(p.name)} <span class="faint">${esc(p.spec)}</span>${p.active ? '' : ' <span class="tag">隱藏</span>'}</span></div></td>
+      return `<tr><td><div class="row">${thumbHTML(p)}<span class="pnm">${esc(p.name)} <span class="faint">${esc(p.spec)}</span>${p.active ? '' : ' <span class="tag">隱藏</span>'}</span></div></td>
       ${d.locations.map(l => { const q = (d.stock[p.id] || {})[l.id] || 0; return `<td class="r" style="padding:4px"><button class="cell n ${q < 0 ? 'neg' : q === 0 ? 'zero' : ''}" data-p="${esc(p.id)}" data-l="${esc(l.id)}">${fmtN(q)}</button></td>`; }).join('')}
-      <td class="r n" style="color:${tot < 0 ? 'var(--red)' : tot <= sf ? 'var(--amb)' : 'inherit'};font-weight:500">${fmtN(tot)}</td><td class="r n faint">${fmtN(sf)}</td></tr>`; }).join('') || `<tr><td colspan="${d.locations.length + 3}" class="faint" style="text-align:center;padding:40px">請先新增品項</td></tr>`}
+      <td class="r n" style="color:${tot < 0 ? 'var(--red)' : tot <= sf ? 'var(--amb)' : 'inherit'};font-weight:500">${fmtN(tot)}</td><td class="r n faint msafe">${fmtN(sf)}</td></tr>`; }).join('') || `<tr><td colspan="${d.locations.length + 3}" class="faint" style="text-align:center;padding:40px">請先新增品項</td></tr>`}
     </tbody></table></div></div>
     <div class="cols">
-      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3><div style="max-height:460px;overflow:auto"><table class="t" style="min-width:560px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th></tr></thead><tbody>
-        ${d.stockLog.map(l => `<tr><td class="n faint" style="white-space:nowrap">${fmtDT(l.time)}</td><td style="white-space:nowrap">${esc(l.productName)}</td><td style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint">${esc(l.reason)}</td></tr>`).join('') || '<tr><td colspan="6" class="faint">尚無紀錄</td></tr>'}
-      </tbody></table></div></div>
+      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3><div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:560px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th></tr></thead><tbody>
+        ${d.stockLog.map(l => `<tr><td class="n faint mtl" style="white-space:nowrap">${fmtDT(l.time)}</td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${esc(l.reason)}</td></tr>`).join('') || '<tr><td colspan="6" class="faint">尚無紀錄</td></tr>'}
+      </tbody></table></div>${d.stockLog.length > 20 ? `<button class="btn line sm mmore" id="slMore" type="button">顯示全部 ${d.stockLog.length} 筆</button>` : ''}</div>
       <div class="box"><h3>倉儲位置<span class="sp"></span><button class="btn sm pri" id="addL">＋ 新增</button></h3>
         ${d.locations.map(l => `<div class="linkrow"><span style="flex:1">${esc(l.name)}${l.id === d.settings.defaultLocationId ? ' <span class="tag ac">預設</span>' : ''}<br><span class="faint" style="font-size:13px">${esc(l.note) || '—'}</span></span><span class="n faint">${fmtN(locTot(l))}</span><button class="btn sm line" data-el="${esc(l.id)}">編輯</button></div>`).join('')}
       </div>
     </div>`;
   $$('.cell').forEach(b => b.onclick = () => stockDialog(b.dataset.p, b.dataset.l));
+  const sm = $('#slMore'); if (sm) sm.onclick = () => { $('.slog').classList.add('all'); sm.remove(); };
   $('#addL').onclick = () => locationEditor();
   $$('[data-el]').forEach(b => b.onclick = () => locationEditor(d.locations.find(l => l.id === b.dataset.el)));
 }
