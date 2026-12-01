@@ -81,6 +81,9 @@ const DEFAULTS = {
   ecpayName: '綠界掃碼',
   transferName: '轉帳',
   transferAccounts: [],
+  theme: 'dark',
+  logoColorDark: '',
+  logoColorLight: '',
 };
 
 /* ============================================================
@@ -146,7 +149,7 @@ function setupVGhouseTemplate(email) {
 function apiLoginInfo() {
   const imgs = imageMap_(), st = settings_();
   return {
-    settings: { appName: st.appName, logo: imgs.logo || '', accent: st.accent },
+    settings: { appName: st.appName, logo: imgs.logo || '', accent: st.accent, theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight },
     staff: staffOut_().filter(function (u) { return u.active; }).map(function (u) { return { id: u.id, name: u.name, bound: !!u.uid && u.uid !== myUid_(), mine: !!u.uid && u.uid === myUid_() }; }),
   };
 }
@@ -197,7 +200,8 @@ function apiBootstrap(sid, device) {
 
 function apiSummary(sid) {
   const acc = staff_(sid);
-  return { summary: summary_(acc), stock: stockMap_() };
+  const st = settings_();
+  return { summary: summary_(acc), stock: stockMap_(), theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight };
 }
 
 /** 銷售端「倉儲」分頁：各倉儲庫存＋最近異動 */
@@ -506,6 +510,8 @@ function apiSaveSettings(s) {
   Object.keys(DEFAULTS).forEach(function (k) { if (s[k] !== undefined) cur[k] = s[k]; });
   if (s.transferAccounts !== undefined) cur.transferAccounts = cleanAccounts_(s.transferAccounts);
   cur.transferName = String(cur.transferName || '轉帳').trim() || '轉帳';
+  if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'dark';
+  ['logoColorDark', 'logoColorLight'].forEach(function (k) { var v = String(cur[k] || ''); cur[k] = v === 'accent' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''; });
   writeSettings_(cur);
   if (s.logo !== undefined) saveImage_('logo', s.logo);
   return settingsOut_(imageMap_());
@@ -1490,9 +1496,15 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .swatch.on{outline:1.5px solid var(--ink)}
 .appset{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:48px;align-items:start}
 .phonebox{position:sticky;top:24px;border:10px solid var(--ink);border-radius:44px;overflow:hidden;background:#fff}
-.phonebox .scr{height:740px;overflow:auto}
+.phonebox .scr{height:740px;overflow:auto;background:var(--bg);color:var(--ink)}
+.phonebox .scr.dark{background:var(--bg);border-color:var(--bg)}
 .phonebox .scr .tile,.phonebox .scr .who{pointer-events:none}
 .phonebox .scr .m-h{position:static}
+.lcrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.lcrow>span{width:72px;font-size:13px;color:var(--ink2)}
+.lcrow .chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.lcrow .chip i{width:12px;height:12px;border:1px solid var(--line2);display:inline-block}
+.lcrow input[type=color]{width:18px;height:18px;border:0;padding:0;background:none}
 .phonecap{text-align:center;margin-top:12px}
 @media (max-width:1200px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(4){border-left:0;padding-left:0}.cols,.cols2{grid-template-columns:1fr}.appset{grid-template-columns:1fr}.phonebox{position:static;max-width:392px}}
 @media (max-width:860px){
@@ -1566,14 +1578,20 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 @media (max-width:860px){.mmore{display:inline-flex}}
 
 /* ===== 銷售終端：深色模式（只套用在銷售手機頁，付款頁與後台不變） ===== */
-body.phone.dark{
+body.phone.dark, .phonebox .scr.dark{
   color-scheme:dark;
   --bg:#121212;--surf:#1B1B1C;--ink:#F2F1EE;--ink2:#A9A8A4;--ink3:#74736F;--line:#2B2B2C;--line2:#414142;--tile:#222223;--soft:#1F1F20;
   --ok:#5CC98A;--red:#FF6B4F;--amb:#F0A646;--edit:#3A3322;--on-ink:#121212;--hdr:rgba(18,18,18,.94);
 }
 body.phone.dark .ov{background:rgba(0,0,0,.6)}
-body.phone.dark img.thumb, body.phone.dark .ph img{filter:brightness(.94)}
+body.phone.dark img.thumb, body.phone.dark .ph img, .scr.dark img.thumb, .scr.dark .ph img{filter:brightness(.94)}
 body.phone.dark .qrbig, body.phone.dark .qrbox, body.phone.dark .tq .qrbig{border-color:#fff}
+/* Logo 換色（後台「銷售 App → 外觀 → Logo 顏色」）：用 logo 圖形當遮罩填色 */
+.logo-w{position:relative;display:inline-block;vertical-align:top;line-height:0;flex:none}
+.logo-w>i{display:none;position:absolute;inset:0;-webkit-mask:var(--lm) center/contain no-repeat;mask:var(--lm) center/contain no-repeat}
+body.phone.dark .logo-w[data-d]>i, .phonebox .scr.dark .logo-w[data-d]>i{display:block;background:var(--lcd)}
+body.phone:not(.dark) .logo-w[data-l]>i, .phonebox .scr:not(.dark) .logo-w[data-l]>i{display:block;background:var(--lcl)}
+body.phone.dark .logo-w[data-d]>img, .phonebox .scr.dark .logo-w[data-d]>img, body.phone:not(.dark) .logo-w[data-l]>img, .phonebox .scr:not(.dark) .logo-w[data-l]>img{opacity:0}
 </style>
 </head>
 <body>
@@ -1618,7 +1636,14 @@ const deviceName = () => {
   let id = store.get('dev'); if (!id) { id = Math.random().toString(36).slice(2, 6); store.set('dev', id); }
   return t + '·' + id;
 };
-const logoHTML = (st, h = 18) => `<img class="logo" style="--lh:${h}px" src="${esc((st && st.logo) || LOGO)}" alt="${esc((st && st.appName) || '-ish')}">`;
+const logoCss = c => !c ? '' : c === 'accent' ? 'var(--ac)' : /^#[0-9a-f]{6}$/i.test(c) ? c : '';
+const logoHTML = (st, h = 18, plain) => {
+  const src = (st && st.logo) || LOGO, img = `<img class="logo" style="--lh:${h}px" src="${esc(src)}" alt="${esc((st && st.appName) || '-ish')}">`;
+  const cd = plain ? '' : logoCss(st && st.logoColorDark), cl = plain ? '' : logoCss(st && st.logoColorLight);
+  if (!cd && !cl) return img;
+  return `<span class="logo-w"${cd ? ' data-d' : ''}${cl ? ' data-l' : ''} style="--lcd:${cd || 'transparent'};--lcl:${cl || 'transparent'}${st.logo ? `;--lm:url('${esc(src)}')` : ''}">${img}<i></i></span>`;
+};
+document.documentElement.style.setProperty('--lm', `url('${LOGO}')`);
 const setAccent = c => { if (/^#[0-9a-f]{6}$/i.test(c || '')) document.documentElement.style.setProperty('--ac', c); };
 const I = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">${d}</svg>`;
 const ICON = {
@@ -1880,16 +1905,19 @@ const hmNow = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad
 const payUrl = key => { const u = siteUrl(M.data.settings); return u + (u.includes('?') ? '&' : '?') + 'pay=' + encodeURIComponent(key); };
 const PAYTAG = { '已收款': '', '待付款': 'amb', '已付款': 'ok', '模擬付款': 'red', '金額不符': 'red' };
 
-/* 銷售終端外觀：預設深色，可在「我」切換（每支手機各自記住） */
-function applyTheme() {
-  const t = store.get('theme', 'dark'), dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+/* 銷售終端外觀：由後台「銷售 App → 外觀」統一設定（深色／淺色／跟隨手機） */
+const isDarkTheme = t => t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+function curTheme() { const t = M.data && M.data.settings && M.data.settings.theme; return t || store.get('lastTheme', 'dark'); }
+function applyTheme(t) {
+  if (t) store.set('lastTheme', t); else t = curTheme();
+  const dark = isDarkTheme(t);
   document.body.classList.toggle('dark', dark);
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#121212' : '#ffffff');
 }
 function startSell() {
   document.body.classList.add('phone');
   applyTheme();
-  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (document.body.classList.contains('phone') && store.get('theme', 'dark') === 'auto') applyTheme(); }); } catch (e) {}
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (document.body.classList.contains('phone') && curTheme() === 'auto') applyTheme(); }); } catch (e) {}
   onErrCode = code => {
     const msg = { STAFF_INVALID: '這個名字已停用或不存在，請重新選擇', STAFF_BOUND: '這個名字已經綁定在另一支手機。如果是你換了手機，請管理者到後台「人員與權限」按「解除綁定」。' }[code];
     if (!msg) return false;
@@ -1905,6 +1933,7 @@ async function pickName(msg) {
   let info;
   try { info = await api('apiLoginInfo'); } catch (e) { return errorScreen(e); }
   setAccent(info.settings.accent);
+  if (info.settings.theme) applyTheme(info.settings.theme);
   store.set('lastSettings', info.settings);
   app.innerHTML = `<div class="m" style="padding:calc(28px + env(safe-area-inset-top)) 18px 40px">
     ${logoHTML(info.settings, 20)}
@@ -1924,8 +1953,9 @@ async function bootSell() {
   try { M.data = await api('apiBootstrap', M.sid, deviceName()); } catch (e) { if (e.handled) return; return errorScreen(e); }
   setUrlStaff(M.sid);
   const d = M.data, st = d.settings;
-  store.set('lastSettings', { appName: st.appName, logo: st.logo, accent: st.accent });
+  store.set('lastSettings', { appName: st.appName, logo: st.logo, accent: st.accent, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight });
   setAccent(st.accent);
+  applyTheme(st.theme || 'dark');
   M.user = d.user;
   const pick = (v, list) => list.includes(v) ? v : list[0] || '';
   M.payment = pick(store.get('payment'), payOptions(st));
@@ -2455,7 +2485,9 @@ async function flushPending() {
 }
 async function refreshSummary(force) {
   if (!M.sid || (!force && (document.querySelector('.ov') || M.cart.length))) return;
-  try { const r = await api('apiSummary', M.sid); M.data.summary = r.summary; M.data.stock = r.stock; renderPending(); if (M.tab === 'sell' && !document.querySelector('.ov')) renderHome(); } catch (e) {}
+  try { const r = await api('apiSummary', M.sid); M.data.summary = r.summary; M.data.stock = r.stock; const ms = M.data.settings; if (r.theme && r.theme !== ms.theme) { ms.theme = r.theme; applyTheme(r.theme); }
+    if ('logoColorDark' in r && (r.logoColorDark !== ms.logoColorDark || r.logoColorLight !== ms.logoColorLight)) { ms.logoColorDark = r.logoColorDark; ms.logoColorLight = r.logoColorLight; store.set('lastSettings', { ...store.get('lastSettings', {}), logoColorDark: ms.logoColorDark, logoColorLight: ms.logoColorLight }); if (!document.querySelector('.ov')) { renderSell(); return; } }
+    renderPending(); if (M.tab === 'sell' && !document.querySelector('.ov')) renderHome(); } catch (e) {}
 }
 
 /* ---- 介紹：QR code ＋ PDF ---- */
@@ -2562,8 +2594,7 @@ async function renderMe() {
     </div>
     <div class="sec"><h2>我的訂單</h2><span class="lab">${st.staffEdit ? '可修改／刪除' : '僅供查看'}</span></div>
     <div class="pad" id="myo"><div class="spin" style="margin:30px auto"></div></div>
-    <div class="pad" style="margin-top:30px"><div class="lab" style="margin-bottom:8px">外觀</div>
-      <div class="seg" id="thm" style="margin-bottom:26px">${[['dark', '深色'], ['light', '淺色'], ['auto', '跟隨手機']].map(([k, t]) => `<button type="button" data-t="${k}" class="${store.get('theme', 'dark') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="pad" style="margin-top:30px">
       <button class="btn line lg" id="sw">切換人員</button>
       <p class="note">這支手機已綁定「${esc(u.name)}」，重新整理或關掉網頁都不會登出。把網頁「加入主畫面」最方便。按「切換人員」會解除綁定。</p></div>`;
   $$('[data-k]', mm).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => {
@@ -2571,7 +2602,6 @@ async function renderMe() {
     if (k === 'sessSel') store.set('sess', { date: M.data.summary.date, v: M.sessSel }); else store.set(k, M[k]);
     $$('.chip', g).forEach(x => x.classList.toggle('on', x === b));
   }));
-  $$('#thm button').forEach(b => b.onclick = () => { store.set('theme', b.dataset.t); applyTheme(); $$('#thm button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#sw').onclick = async () => {
     if (!await confirmBox('切換人員？', `這支手機會解除與「${u.name}」的綁定${M.cart.length ? '，購物清單也會被清空' : ''}。`, '解除並切換')) return;
     try { await api('apiReleaseMe', M.sid); } catch (e) { if (e.handled) return; toast(e.message, 'err'); return; }
@@ -2731,7 +2761,7 @@ async function act(fn, okMsg) {
 function renderAdmin() {
   const d = A.d, y = window.scrollY;
   app.innerHTML = `<div class="a">
-    <aside class="a-side" id="aside">${logoHTML(d.settings, 16)}
+    <aside class="a-side" id="aside">${logoHTML(d.settings, 16, true)}
       <span class="mcur">${esc((VIEWS.find(v => v[0] === A.view) || VIEWS[0])[1])}</span>
       <button class="hamb" id="hamb" type="button" aria-label="開啟選單" aria-expanded="false" aria-controls="mnav"><span></span><span></span><span></span></button>
       <nav class="mnav" id="mnav">
@@ -3197,6 +3227,14 @@ function vAppSet() {
             <div class="swatches">${SW.map(c => `<button class="swatch ${c.toLowerCase() === String(dr.accent).toLowerCase() ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="cc" value="${esc(dr.accent)}" style="width:40px;height:30px;border:0;background:none;padding:0;margin-left:6px"></div>
           </div>
         </div>
+        <div class="lab" style="margin:20px 0 8px">畫面模式（所有店員手機）</div>
+        <div class="seg" id="thm">${[['dark', '深色'], ['light', '淺色'], ['auto', '跟隨手機']].map(([k, t]) => `<button type="button" data-t="${k}" class="${(dr.theme || 'dark') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <p class="note" style="margin-top:8px">「跟隨手機」會依每支手機自己的深色／淺色設定切換。客人的付款頁不受影響。</p>
+        <div class="lab" style="margin:20px 0 8px">Logo 顏色</div>
+        ${[['logoColorDark', '深色畫面'], ['logoColorLight', '淺色畫面']].map(([k, t]) => `<div class="lcrow" data-lk="${k}"><span>${t}</span>
+          ${[['', '原色'], ['accent', '主色'], ['#FFFFFF', '白色'], ['#111111', '黑色']].map(([v, n]) => `<button type="button" class="chip${(dr[k] || '') === v ? ' on' : ''}" data-lv="${v}">${v && v !== 'accent' ? `<i style="background:${v}"></i>` : v === 'accent' ? '<i style="background:var(--ac)"></i>' : ''}${n}</button>`).join('')}
+          <label class="chip${/^#/.test(dr[k] || '') && !['#FFFFFF', '#111111'].includes(dr[k]) ? ' on' : ''}" data-lv="custom"><input type="color" value="${esc(/^#/.test(dr[k] || '') ? dr[k] : '#E74118')}">自訂</label></div>`).join('')}
+        <p class="note" style="margin-top:8px">「原色」用 Logo 圖檔本身的顏色；其他選項會把整個 Logo 換成單一顏色（適合單色 Logo）。</p>
         <label class="field" style="margin-top:20px"><span>首頁公告（可換行）</span><textarea class="inp" data-k="announcement" placeholder="例：2 隻組 NT$2,500，亮面霧面可混搭。">${esc(dr.announcement)}</textarea></label>
       </div>
       <div class="box"><h3>首頁顯示</h3>
@@ -3219,6 +3257,7 @@ function vAppSet() {
     <div><div class="phonebox"><div class="scr" id="pv"></div></div><p class="lab phonecap">即時預覽</p></div></div>`;
   const pv = () => {
     setAccent(dr.accent);
+    $('#pv').classList.toggle('dark', isDarkTheme(dr.theme || 'dark'));
     const today = dKey(Date.now());
     const sess = d.sessions.find(s => s.date === today) || d.sessions[0] || null;
     const ps = d.products.filter(p => p.active).slice(0, 4);
@@ -3232,13 +3271,19 @@ function vAppSet() {
   $$('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg, p = b.dataset.path; if (p) dr[p][k] = !dr[p][k]; else dr[k] = !dr[k]; b.classList.toggle('on'); pv(); });
   $$('[data-c]').forEach(b => b.onclick = () => { dr.accent = b.dataset.c; $('#cc').value = b.dataset.c; $$('[data-c]').forEach(x => x.classList.toggle('on', x === b)); pv(); });
   $('#cc').oninput = e => { dr.accent = e.target.value; $$('[data-c]').forEach(x => x.classList.remove('on')); pv(); };
+  $$('.lcrow').forEach(r => {
+    const k = r.dataset.lk, mark = el => $$('.chip', r).forEach(x => x.classList.toggle('on', x === el));
+    $$('button[data-lv]', r).forEach(b => b.onclick = () => { dr[k] = b.dataset.lv; mark(b); pv(); });
+    const ci = $('input[type=color]', r); ci.oninput = () => { dr[k] = ci.value.toUpperCase(); mark(ci.parentNode); pv(); };
+  });
+  $$('#thm button').forEach(b => b.onclick = () => { dr.theme = b.dataset.t; $$('#thm button').forEach(x => x.classList.toggle('on', x === b)); pv(); });
   $('#pays').oninput = e => { dr.payments = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); };
   $('#cashN').onchange = e => { dr.cashName = e.target.value; };
   let logo;
   $('#lgf').onchange = async e => { try { logo = dr.logo = await processImage(e.target.files[0], false); $('#lg img').src = logo; pv(); } catch (er) { toast(er.message, 'err'); } };
   const lx = $('#lgx'); if (lx) lx.onclick = () => { logo = dr.logo = ''; $('#lg img').src = LOGO; lx.remove(); pv(); };
   $('#save').onclick = () => {
-    const out = {}; ['appName', 'announcement', 'accent', 'show', 'payments', 'cashName', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
+    const out = {}; ['appName', 'announcement', 'accent', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
     if (logo !== undefined) out.logo = logo;
     act(() => api('apiSaveSettings', out), '已儲存，手機重新整理後套用');
   };
