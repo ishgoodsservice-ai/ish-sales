@@ -39,7 +39,7 @@ const SHEETS = {
   locations: { name: '倉儲位置', cols: ['id','name','note','sort'], heads: ['ID','名稱','說明','排序'] },
   stock:     { name: '庫存', cols: ['productId','locationId','qty','updatedAt'], heads: ['品項ID','位置ID','數量','更新時間'] },
   sessions:  { name: '活動場次', cols: ['id','date','name','target','note','sort','start','end'], heads: ['ID','日期','場次','預估售出','備註','排序','開始','結束'] },
-  bundles:   { name: '組合優惠', cols: ['id','name','size','price','productIds','active','sort'], heads: ['ID','名稱','件數','組合價','適用品項ID（逗號分隔，空白＝全部）','啟用','排序'] },
+  bundles:   { name: '組合優惠', cols: ['id','name','size','price','productIds','active','sort','remind','remindText'], heads: ['ID','名稱','件數','組合價','適用品項ID（逗號分隔，空白＝全部）','啟用','排序','選到時提醒','提醒內容'] },
   staff:     { name: '銷售人員', cols: ['id','name','locationId','active','sort','createdAt','uid','boundAt','boundDevice'], heads: ['ID','名稱','預設倉儲','啟用','排序','建立時間','綁定裝置ID','綁定時間','綁定裝置'] },
   orders:    { name: '訂單', cols: ['time','orderId','sessionId','sessionName','staffId','staffName','locationId','locationName','payment','units','preUnits','sets','setsText','setsJson','subtotal','discount','total','preorderAmount','collected','customer','phone','note','status','device','clientId','payStatus','cashReceived','change','address','payKey','editedAt','confirmed','confirmedBy','confirmedAt','transferLast3','transferAccount'],
                heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間'] },
@@ -577,6 +577,9 @@ function apiSaveBundle(b) {
   if (isNew) row = { id: 'B' + newId_(), sort: list.length + 1 };
   row.name = String(b.name).trim(); row.size = size; row.price = num_(b.price);
   row.productIds = (b.productIds || []).join(','); row.active = b.active !== false;
+  row.remindText = String(b.remindText || '').trim().slice(0, 300);
+  if (b.remind && !row.remindText) throw new Error('請輸入提醒內容，或關閉「選到時跳出提醒」');
+  row.remind = !!b.remind && !!row.remindText;
   if (isNew) append_('bundles', [row]); else update_('bundles', row);
   return String(row.id);
 }
@@ -892,7 +895,8 @@ function sessionsOut_() {
 function bundlesOut_() {
   return read_('bundles').map(function (b) {
     return { id: String(b.id), name: String(b.name), size: num_(b.size), price: num_(b.price),
-             productIds: String(b.productIds || '').split(',').map(function (x) { return x.trim(); }).filter(String), active: isTrue_(b.active), sort: num_(b.sort) };
+             productIds: String(b.productIds || '').split(',').map(function (x) { return x.trim(); }).filter(String), active: isTrue_(b.active), sort: num_(b.sort),
+             remind: isTrue_(b.remind) && !!String(b.remindText || '').trim(), remindText: String(b.remindText || '') };
   }).sort(bySort_);
 }
 function stockMap_() {
@@ -1382,7 +1386,10 @@ html.mlock{overflow:hidden}
 .grand .n{font-size:34px;font-weight:300;letter-spacing:-.03em}
 .lbl{margin:22px 0 10px}
 .bund{display:flex;align-items:center;gap:12px;border:1px solid var(--ink);padding:12px 12px 12px 16px;margin-top:16px}
-.bund .t{flex:1}.bund b{display:block;font-weight:500}
+.bund .t{flex:1;min-width:0}.bund b{display:block;font-weight:500}
+.brem{display:block;margin-top:8px;padding:6px 10px;border:0;border-left:2px solid var(--ac);background:var(--soft);color:var(--ink);font-size:13px;line-height:1.5;text-align:left;white-space:pre-line;width:100%}
+.remind+.remind{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.remind p{margin:8px 0 0;font-size:22px;line-height:1.45;white-space:pre-line;color:var(--ink)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .qrbig{width:min(300px,80vw);aspect-ratio:1;margin:22px auto 10px;display:grid;place-items:center;background:#fff;border:1px solid var(--line);transition:opacity .3s}
 .qrbig svg,.qrbig img{width:100%;height:100%;display:block;object-fit:contain}
@@ -2044,11 +2051,22 @@ function renderCartBar() {
 };
 
 /** 結帳畫面（新增與修改共用） */
+/** 組合提醒：套用到設定了「選到時跳出提醒」的組合時跳出 */
+function bundleRemind(...bs) {
+  bs = bs.filter(b => b && b.remind);
+  if (!bs.length) return;
+  if (navigator.vibrate) navigator.vibrate(30);
+  const m = modal({ title: '提醒', body: bs.map(b => `<div class="remind"><span class="lab">${esc(b.name)}</span><p>${esc(b.remindText)}</p></div>`).join(''),
+    foot: '<button class="btn pri lg" data-close>知道了</button>' });
+  m.classList.add('remind-ov');
+}
 function checkoutSheet({ cart, sets, form, title = '確認銷售', submitLabel = '登記銷售', editing = false, onSubmit }) {
   const st = M.data.settings;
   const f = Object.assign({ payment: M.payment, note: '', customer: '', phone: '', address: '' }, form);
   if (!payOptions(st).includes(f.payment)) f.payment = payOptions(st)[0] || '';
   const m = modal({ title, body: '<div id="co"></div>', foot: `<button class="btn pri lg" id="go">${esc(submitLabel)}</button>` });
+  const bundleOf = id => M.data.bundles.find(x => x.id === id) || {};
+  const reminded = new Set(editing ? pricingOf(cart, sets).applied.filter(a => a.sets).map(a => a.id) : []);
   const calc = () => {
     const pr = pricingOf(cart, sets);
     const rev = pr.lines.filter(l => l.kind === '現貨').reduce((a, l) => a + l.net, 0);
@@ -2064,8 +2082,8 @@ function checkoutSheet({ cart, sets, form, title = '確認銷售', submitLabel =
         ${st.allowPreorder ? `<div class="seg"><button data-k="現貨" data-i="${i}" class="${l.kind === '現貨' ? 'on' : ''}">現貨</button><button data-k="預購" data-i="${i}" class="${l.kind === '預購' ? 'on' : ''}">預購</button></div>` : ''}
         <span class="sp"></span>${st.allowPriceEdit ? `<input class="inp pr n" type="number" inputmode="numeric" data-p="${i}" value="${l.price}" aria-label="單價">` : `<span class="lab n">@ ${money(l.price)}</span>`}</div></div>`; }).join('')
       + (editing ? `<div class="lbl lab">加入品項</div><div class="chips">${M.data.products.map(p => `<button class="chip" data-addp="${esc(p.id)}">＋ ${esc(pname(p))}</button>`).join('')}</div>` : '')
-      + pr.applied.map(a => `<div class="bund"><div class="t"><b>${esc(a.name)} · ${money(a.price)}</b><span class="lab">${a.sets ? '省 ' + money(a.saving) : '未套用'}</span></div>
-          <div class="step"><button data-b="${esc(a.id)}" data-d="-1" ${a.sets ? '' : 'disabled'}>−</button><span class="n">${a.sets}</span><button data-b="${esc(a.id)}" data-d="1" ${a.sets >= a.max ? 'disabled' : ''}>+</button></div></div>`).join('')
+      + pr.applied.map(a => { const bb = bundleOf(a.id); return `<div class="bund"><div class="t"><b>${esc(a.name)} · ${money(a.price)}</b><span class="lab">${a.sets ? '省 ' + money(a.saving) : '未套用'}</span>${bb.remind && a.sets ? `<button type="button" class="brem" data-rm="${esc(a.id)}">${esc(bb.remindText)}</button>` : ''}</div>
+          <div class="step"><button data-b="${esc(a.id)}" data-d="-1" ${a.sets ? '' : 'disabled'}>−</button><span class="n">${a.sets}</span><button data-b="${esc(a.id)}" data-d="1" ${a.sets >= a.max ? 'disabled' : ''}>+</button></div></div>`; }).join('')
       + `<div style="margin-top:18px">
           ${pr.discount ? `<div class="spec"><span>小計</span><span class="n">${money(pr.subtotal)}</span></div><div class="spec"><span>組合優惠</span><span class="n" style="color:var(--ac)">−${money(pr.discount)}</span></div>` : ''}
           ${hasPre ? `<div class="spec"><span>現貨（計入營收）</span><span class="n">${money(rev)}</span></div><div class="spec"><span>預購（${st.preorderPaid ? '本次一併收款' : '不計入本次收款'}）</span><span class="n">${money(pre)}</span></div>` : ''}
@@ -2088,6 +2106,10 @@ function checkoutSheet({ cart, sets, form, title = '確認銷售', submitLabel =
     $$('[data-b]', m).forEach(b => b.onclick = () => { const a = pr.applied.find(x => x.id === b.dataset.b); sets[a.id] = Math.max(0, Math.min(a.max, a.sets + +b.dataset.d)); draw(); });
     $$('#pay .chip', m).forEach(b => b.onclick = () => { f.payment = b.dataset.v; if (!editing) { M.payment = f.payment; store.set('payment', M.payment); } draw(); });
     $$('[data-f]', m).forEach(i => i.oninput = () => { f[i.dataset.f] = i.value; });
+    $$('[data-rm]', m).forEach(b => b.onclick = () => bundleRemind(bundleOf(b.dataset.rm)));
+    const fresh = pr.applied.filter(a => a.sets && !reminded.has(a.id) && bundleOf(a.id).remind);
+    fresh.forEach(a => reminded.add(a.id));
+    if (fresh.length) bundleRemind(...fresh.map(a => bundleOf(a.id)));
   };
   m.onclose = () => { if (M.tab === 'sell') { renderHome(); renderCartBar(); } };
   draw();
@@ -2974,7 +2996,7 @@ function vProducts() {
     <div class="box"><h3>組合優惠<span class="sp"></span><button class="btn sm pri" id="addB">＋ 新增組合</button></h3>
       <p class="note">例如「2 隻組 NT$2,500」：結帳時自動套用，銷售人員可在確認畫面調整組數；總覽的每日銷售表會統計組數。</p>
       ${d.bundles.length ? `<table class="t"><thead><tr><th>名稱</th><th class="r">件數</th><th class="r">組合價</th><th>適用品項</th><th>狀態</th><th></th></tr></thead><tbody>
-        ${d.bundles.map(b => `<tr><td>${esc(b.name)}</td><td class="r n">${b.size}</td><td class="r n">${money(b.price)}</td><td>${b.productIds.length ? b.productIds.map(id => { const p = d.products.find(x => x.id === id); return p ? esc(pname(p)) : ''; }).filter(Boolean).join('、') : '<span class="faint">全部品項</span>'}</td>
+        ${d.bundles.map(b => `<tr><td>${esc(b.name)}${b.remind ? `<br><span class="faint" style="font-size:13px">提醒：${esc(b.remindText)}</span>` : ''}</td><td class="r n">${b.size}</td><td class="r n">${money(b.price)}</td><td>${b.productIds.length ? b.productIds.map(id => { const p = d.products.find(x => x.id === id); return p ? esc(pname(p)) : ''; }).filter(Boolean).join('、') : '<span class="faint">全部品項</span>'}</td>
           <td>${b.active ? '<span class="tag ok">啟用</span>' : '<span class="tag">停用</span>'}</td><td class="r"><button class="btn sm line" data-eb="${esc(b.id)}">編輯</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">還沒有組合優惠</p>'}
     </div>`;
   $('#add').onclick = () => productEditor();
@@ -3017,18 +3039,21 @@ function productEditor(p) {
   if (del) del.onclick = async () => { if (await confirmBox('刪除品項？', `「${pname(p)}」與它的庫存資料會被刪除。已有銷售紀錄的品項無法刪除，請改為隱藏。`, '刪除', true)) { try { await act(() => api('apiDeleteProduct', p.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 function bundleEditor(b) {
-  const isNew = !b; b = b || { name: '', size: 2, price: '', productIds: [], active: true };
-  let active = b.active;
+  const isNew = !b; b = b || { name: '', size: 2, price: '', productIds: [], active: true, remind: false, remindText: '' };
+  let active = b.active, remind = !!b.remind;
   const m = modal({ title: isNew ? '新增組合優惠' : '編輯組合優惠',
     body: `<label class="field"><span>名稱</span><input class="inp" id="bn" value="${esc(b.name)}" placeholder="例：2 隻組"></label>
       <div class="two"><label class="field"><span>幾件一組</span><input class="inp n" id="bs" type="number" min="2" value="${esc(b.size)}"></label><label class="field"><span>組合價</span><input class="inp n" id="bp" type="number" value="${esc(b.price)}"></label></div>
       <div class="lab" style="margin:4px 0 10px">適用品項（不選＝全部品項都可混搭）</div>
       <div class="chips" id="bpi">${A.d.products.map(p => `<button class="chip ${b.productIds.includes(p.id) ? 'on' : ''}" data-v="${esc(p.id)}">${esc(pname(p))}</button>`).join('')}</div>
-      <div class="togrow" style="margin-top:16px;border-top:1px solid var(--line)"><div>啟用<small>停用後結帳不會套用</small></div><button class="sw ${active ? 'on' : ''}" id="ba" type="button"></button></div>`,
+      <div class="togrow" style="margin-top:16px;border-top:1px solid var(--line)"><div>選到時跳出提醒<small>結帳套用這個組合時，手機會跳出提醒給銷售人員（例：請客人追蹤 IG）</small></div><button class="sw ${remind ? 'on' : ''}" id="brm" type="button"></button></div>
+      <label class="field" id="brtw" style="margin-top:12px;${remind ? '' : 'display:none'}"><span>提醒內容（可換行）</span><textarea class="inp" id="brt" rows="3" maxlength="300" placeholder="例：記得請客人追蹤 IG @ish">${esc(b.remindText || '')}</textarea></label>
+      <div class="togrow" style="border-top:1px solid var(--line)"><div>啟用<small>停用後結帳不會套用</small></div><button class="sw ${active ? 'on' : ''}" id="ba" type="button"></button></div>`,
     foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
   $$('#bpi .chip', m).forEach(c => c.onclick = () => c.classList.toggle('on'));
   const sw = $('#ba', m); sw.onclick = () => { active = !active; sw.classList.toggle('on', active); };
-  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveBundle', { id: b.id, name: $('#bn', m).value, size: $('#bs', m).value, price: $('#bp', m).value, active, productIds: $$('#bpi .chip.on', m).map(c => c.dataset.v) }), '已儲存'); m.close(); } catch (e) {} };
+  const rs = $('#brm', m); rs.onclick = () => { remind = !remind; rs.classList.toggle('on', remind); $('#brtw', m).style.display = remind ? '' : 'none'; if (remind) $('#brt', m).focus(); };
+  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveBundle', { id: b.id, name: $('#bn', m).value, size: $('#bs', m).value, price: $('#bp', m).value, active, remind, remindText: $('#brt', m).value, productIds: $$('#bpi .chip.on', m).map(c => c.dataset.v) }), '已儲存'); m.close(); } catch (e) {} };
   const del = $('#del', m); if (del) del.onclick = async () => { if (await confirmBox('刪除組合？', '過去訂單的組數紀錄會保留。', '刪除', true)) { try { await act(() => api('apiDeleteBundle', b.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 
