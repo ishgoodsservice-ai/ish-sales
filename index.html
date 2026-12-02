@@ -51,6 +51,8 @@ const SHEETS = {
                heads: ['建立時間','綠界訂單編號','訂單編號','金額','狀態','RtnCode','RtnMsg','綠界交易編號','付款方式','付款時間','模擬付款'] },
   coupons:   { name: '活動折扣券', cols: ['id','name','amount','maxPerOrder','active','note','sort','createdAt'], heads: ['ID','名稱','面額','每筆上限（0＝不限）','啟用','說明','排序','建立時間'] },
   giveaways: { name: '抽獎贈品活動', cols: ['id','name','productIds','dailyLimit','totalLimit','active','note','sort','createdAt'], heads: ['ID','名稱','適用品項ID','每日上限','總上限','啟用','說明','排序','建立時間'] },
+  claims:    { name: '折扣券請款單', cols: ['id','no','time','upTo','orderIds','count','amount','status','note','createdBy','receivedAt','receivedAmount','receivedBy','receivedNote'],
+               heads: ['ID','編號','建立時間','統計到','訂單編號','張數','請款金額','狀態','備註','建立者','收款時間','實收金額','確認者','收款備註'] },
   materials: { name: '簡介PDF', cols: ['id','name','path','size','updated'], heads: ['ID','名稱','路徑','大小','更新時間'] },
   qrcodes:   { name: '介紹QR', cols: ['id','title','note','url','image','active','sort'], heads: ['ID','標題','說明','連結','圖片（自動產生）','顯示','排序'] },
   settings:  { name: '設定', cols: ['key','value'], heads: ['項目','值（JSON）'] },
@@ -486,6 +488,7 @@ function apiAdminData() {
     coupons: couponsOut_(),
     giveaways: giveawaysOut_(),
     gifts: giftsOut_(),
+    claims: claimsOut_(),
     staff: staffOut_().map(function (u) { u.orders = orderCount[u.id] || 0; return u; }),
     admins: admins_(),
     owner: ownerEmail_(),
@@ -1078,6 +1081,60 @@ function apiVoidGift(ref) {
   try { voidGift_(ref, me); return true; } finally { lock.releaseLock(); }
 }
 
+/* ---- 折扣券請款：建立請款單 → 確認收到主辦方款項（兩個步驟都要在後台二次確認） ---- */
+function claimsOut_() {
+  return read_('claims').map(function (c) {
+    return { id: String(c.id), no: num_(c.no), time: ms_(c.time), upTo: String(c.upTo || ''), orderIds: String(c.orderIds || '').split(',').filter(String),
+             count: num_(c.count), amount: num_(c.amount), status: String(c.status || '已請款'), note: String(c.note || ''), createdBy: String(c.createdBy || ''),
+             receivedAt: ms_(c.receivedAt), receivedAmount: num_(c.receivedAmount), receivedBy: String(c.receivedBy || ''), receivedNote: String(c.receivedNote || '') };
+  }).sort(function (a, b) { return a.no - b.no; });
+}
+/** 已確認收款、有用折扣券、還沒放進任何請款單的訂單（只算到 upTo 那天） */
+function unclaimedCouponOrders_(upTo) {
+  const claimed = {}; claimsOut_().forEach(function (c) { c.orderIds.forEach(function (id) { claimed[id] = true; }); });
+  return read_('orders').filter(function (o) {
+    return counted_(o) && num_(o.couponAmount) > 0 && !claimed[String(o.orderId)] && o.time instanceof Date && (!upTo || dfmt_(o.time) <= upTo);
+  });
+}
+function apiCreateClaim(c) {
+  const me = admin_();
+  c = c || {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const upTo = /^\d{4}-\d{2}-\d{2}$/.test(String(c.upTo || '')) ? String(c.upTo) : today_();
+    const os = unclaimedCouponOrders_(upTo);
+    if (!os.length) throw new Error('沒有需要請款的折扣券');
+    const count = os.reduce(function (a, o) { return a + num_(o.couponCount); }, 0), amount = os.reduce(function (a, o) { return a + num_(o.couponAmount); }, 0);
+    // 二次確認時畫面上看到的金額，要和實際建立的一致（中間有人新增或作廢訂單就請重新確認）
+    if (c.expectAmount !== undefined && Number(c.expectAmount) !== amount) throw new Error('請款資料剛剛有變動（現在是 ' + count + ' 張、NT$' + amount + '），請重新確認');
+    const list = read_('claims'), no = list.reduce(function (a, x) { return Math.max(a, num_(x.no)); }, 0) + 1;
+    const row = { id: 'CL' + newId_(), no: no, time: new Date(), upTo: upTo, orderIds: os.map(function (o) { return String(o.orderId); }).join(','),
+                  count: count, amount: amount, status: '已請款', note: String(c.note || '').trim().slice(0, 200), createdBy: me,
+                  receivedAt: '', receivedAmount: '', receivedBy: '', receivedNote: '' };
+    append_('claims', [row]);
+    return { id: row.id, no: no, count: count, amount: amount };
+  } finally { lock.releaseLock(); }
+}
+function apiReceiveClaim(id, amount, note) {
+  const me = admin_();
+  const r = read_('claims').filter(function (x) { return String(x.id) === String(id); })[0];
+  if (!r) throw new Error('找不到這張請款單');
+  if (r.status === '已收款') throw new Error('這張請款單已經確認收款');
+  const got = Math.round(Number(amount));
+  if (!(got >= 0) || String(amount).trim() === '') throw new Error('請輸入實際收到的金額');
+  r.status = '已收款'; r.receivedAt = new Date(); r.receivedAmount = got; r.receivedBy = me; r.receivedNote = String(note || '').trim().slice(0, 200);
+  update_('claims', r);
+  return true;
+}
+function apiCancelClaim(id) {
+  admin_();
+  const r = read_('claims').filter(function (x) { return String(x.id) === String(id); })[0];
+  if (!r) throw new Error('找不到這張請款單');
+  if (r.status === '已收款') throw new Error('已確認收款的請款單不能取消');
+  deleteWhere_('claims', function (x) { return String(x.id) === String(id); });
+  return true;
+}
+
 function summary_(acc) {
   const t = today_(), st = settings_(), sessions = sessionsOut_();
   const okIds = {}; read_('orders').forEach(function (o) { if (counted_(o)) okIds[String(o.orderId)] = true; });
@@ -1549,6 +1606,12 @@ html.mlock{overflow:hidden}
 .bund{display:flex;align-items:center;gap:12px;border:1px solid var(--ink);padding:12px 12px 12px 16px;margin-top:16px}
 .bund .t{flex:1;min-width:0}.bund b{display:block;font-weight:500}
 .bund.cpn{border-style:dashed}
+.claimal{margin:0 0 22px;border:1px solid var(--amb);background:rgba(240,166,70,.08)}
+.claimal .ca{display:flex;align-items:center;gap:14px;padding:14px 18px;flex-wrap:wrap}
+.claimal .ca+.ca{border-top:1px solid rgba(240,166,70,.45)}
+.claimal .ct{flex:1;min-width:220px}
+.claimal b{display:block;font-weight:500;margin-bottom:3px}
+.nav .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amb);margin-left:6px;vertical-align:middle}
 .promoline{display:flex;align-items:center;gap:22px;flex-wrap:wrap;padding:14px 18px}
 .promoline b{font-weight:500}
 .bund.cpn b{color:var(--ink)}
@@ -1897,7 +1960,7 @@ function modal({ title, body, foot = '', wide = false }) {
 function confirmBox(title, msg, ok = '確定', danger = false) {
   return new Promise(res => {
     let done = false;
-    const m = modal({ title, body: `<p style="margin:0;color:var(--ink2)">${esc(msg)}</p>`,
+    const m = modal({ title, body: `<p style="margin:0;color:var(--ink2);white-space:pre-line">${esc(msg)}</p>`,
       foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn ${danger ? 'danger' : 'pri'}" data-ok>${esc(ok)}</button>` });
     m.onclose = () => { if (!done) res(false); };
     $('[data-ok]', m).onclick = () => { done = true; m.close(); res(true); };
@@ -2615,6 +2678,7 @@ async function exportExcel(range) {
     ['組合組數', sum(ok, o => o.sets)],
     [`預購登記（${unit}）`, pre, '不計入售出'], ['預購金額（NT$）', sum(ok, o => o.preorderAmount)],
     ['折扣券（張）', sum(ok, o => o.couponCount), '主辦方折扣券'], ['折扣券請款金額（NT$）', sum(ok, o => o.couponAmount), '向主辦方請款；營收已含此金額'],
+    ...(cl0 => [['尚未請款（NT$）', cl0.unAmt, '全部期間，尚未建立請款單'], ['已請款待入帳（NT$）', cl0.pendingAmt, '全部期間'], ['主辦方已付款（NT$）', sum((d.claims || []).filter(c => c.status === '已收款'), c => c.receivedAmount), '全部期間']])(claimState(d)),
     [`抽獎贈品（${unit}）`, sum(giftsR.filter(g => g.status !== '作廢'), g => g.qty), '扣庫存，不計入售出與營收'],
     ['未確認收款（筆）', unconf.length, '尚未計入'], ['未確認收款金額（NT$）', sum(unconf, o => o.collected)],
     ['作廢（筆）', voids.length],
@@ -2663,13 +2727,17 @@ async function exportExcel(range) {
   ] });
   // 折扣券請款、抽獎贈品
   const cs = couponStats(d, ok), cIds = cs.ids.filter(id => cs.per[id]);
+  const clBy = {}; (d.claims || []).forEach(c => c.orderIds.forEach(id => clBy[id] = c));
   sheets.push({ name: '折扣券請款', freeze: 1, rows: [
     H(['日期', ...cIds.map(id => cs.name(id) + '（張）'), '合計（張）', '請款金額（NT$）']),
     ...cs.days.map(r => [r.day, ...cIds.map(id => N(r.by[id])), r.n, r.amt]),
     [{ v: '合計', s: 'b' }, ...cIds.map(id => ({ v: cs.per[id].n, s: 'bn' })), { v: cs.n, s: 'bn' }, { v: cs.amt, s: 'bn' }],
     [], [{ v: '明細（只含已確認收款的訂單）', s: 'b' }],
-    H(['時間', '訂單編號', '銷售人員', '場次', '折扣券', '張數', '請款金額（NT$）', '客人實付（NT$）']),
-    ...cs.list.slice().reverse().map(o => [dt(o.time), o.orderId, o.staffName, o.sessionName || '', o.couponText || '', N(o.couponCount), N(o.couponAmount), N(o.collected)]),
+    H(['時間', '訂單編號', '銷售人員', '場次', '折扣券', '張數', '請款金額（NT$）', '客人實付（NT$）', '請款狀態']),
+    ...cs.list.slice().reverse().map(o => { const c = clBy[o.orderId]; return [dt(o.time), o.orderId, o.staffName, o.sessionName || '', o.couponText || '', N(o.couponCount), N(o.couponAmount), N(o.collected), c ? `請款單 #${c.no} ${c.status}` : '未請款']; }),
+    [], [{ v: '請款單', s: 'b' }],
+    H(['請款單', '建立時間', '建立者', '統計到', '訂單（筆）', '張數', '請款金額（NT$）', '狀態', '實收金額（NT$）', '差額（NT$）', '收款時間', '確認者', '備註']),
+    ...(d.claims || []).map(c => [`#${c.no}`, dt(c.time), c.createdBy, c.upTo, c.orderIds.length, N(c.count), N(c.amount), c.status, c.status === '已收款' ? N(c.receivedAmount) : '', c.status === '已收款' ? N(c.receivedAmount) - N(c.amount) : '', dt(c.receivedAt), c.receivedBy, [c.note, c.receivedNote].filter(Boolean).join('；')]),
   ] });
   const gs = giftStats(d, giftsR), gIds = gs.ids.filter(id => gs.per[id]);
   sheets.push({ name: '抽獎贈品', freeze: 1, rows: [
@@ -3067,7 +3135,7 @@ function renderAdmin() {
       <span class="mcur">${esc((VIEWS.find(v => v[0] === A.view) || VIEWS[0])[1])}</span>
       <button class="hamb" id="hamb" type="button" aria-label="開啟選單" aria-expanded="false" aria-controls="mnav"><span></span><span></span><span></span></button>
       <nav class="mnav" id="mnav">
-      ${VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}
+      ${(cs => VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}${k === 'promo' && (cs.unAmt || cs.pendingAmt) ? '<span class="dot" title="有折扣券待請款或待入帳"></span>' : ''}</button>`).join(''))(claimState(d))}
       <div class="me"><span class="lab">Google 帳號</span><br>${esc(d.me.email)}${REMOTE ? '<br><button class="btn sm line" id="logout" style="margin-top:10px">登出</button>' : ''}</div>
       </nav>
     </aside><main class="a-main" id="am"></main></div>`;
@@ -3144,14 +3212,14 @@ function vDash() {
   const payE = Object.entries(byPay).sort((a, b) => b[1] - a[1]), payMax = Math.max(1, ...payE.map(x => x[1]));
 
   $('#am').innerHTML = head('總覽', st.eventName || '銷售總覽', esc(st.eventNote || (ss.length ? '' : '尚未設定活動場次，以下為全部銷售。到「活動與目標」新增場次與目標。')), '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" data-xls>導出 Excel</button><button class="btn line" id="toEvent">編輯場次與目標 →</button></div>')
-    + `<div class="kpis">
+    + claimAlertHTML(d, true) + `<div class="kpis">
       <div class="kpi main"><span class="lab">目標達成率</span><b class="n">${target ? p + '%' : '—'}</b><div class="bar"><i style="width:${Math.min(100, p)}%"></i></div><span class="s">目標 ${fmtN(target)} ${esc(unit)}</span></div>
       <div class="kpi"><span class="lab">累計售出（${esc(unit)}）</span><b class="n">${fmtN(sold)}</b><span class="s">${fmtN(evOrders.length)} 筆訂單</span></div>
       <div class="kpi"><span class="lab">累計營收（NT$）</span><b class="n">${fmtN(rev)}</b><span class="s">${unconf.length ? `<a href="#" id="toUnconf" style="color:var(--amb)">另有 ${unconf.length} 筆未確認收款（未計入）→</a>` : '收款皆已確認'}</span></div>
       <div class="kpi"><span class="lab">距目標還差（${esc(unit)}）</span><b class="n">${target ? fmtN(Math.max(0, target - sold)) : '—'}</b><span class="s">${target && sold >= target ? '已達標' : '&nbsp;'}</span></div>
       <div class="kpi"><span class="lab">預購登記累計（${esc(unit)}）</span><b class="n">${fmtN(pre)}</b><span class="s">不計入售出</span></div>
     </div>
-    ${cpN || giftN || d.coupons.some(x => x.active) || d.giveaways.some(x => x.active) ? `<div class="box promoline"><span class="lab">活動配合</span><span>折扣券 <b class="n">${fmtN(cpN)}</b> 張 · 請款 <b class="n">${money(cpAmt)}</b></span><span>抽獎贈品 <b class="n">${fmtN(giftN)}</b> ${esc(unit)}</span><span class="sp"></span><button class="btn sm line" id="toPromo">查看 →</button></div>` : ''}
+    ${cpN || giftN || d.coupons.some(x => x.active) || d.giveaways.some(x => x.active) ? `<div class="box promoline"><span class="lab">活動配合</span><span>折扣券 <b class="n">${fmtN(cpN)}</b> 張 · 向主辦方請款 <b class="n">${money(cpAmt)}</b></span><span>抽獎贈品 <b class="n">${fmtN(giftN)}</b> ${esc(unit)}</span><span class="sp"></span><button class="btn sm line" id="toPromo">查看 →</button></div>` : ''}
     <div class="box"><h3>每日銷售登記<span class="sp"></span><span class="lab">黃色欄位可直接修改 · 其餘自動計算</span></h3>
       ${ss.length ? `<div class="scroll"><table class="t daily mcard mkv"><thead><tr><th>日期</th><th style="min-width:150px">場次</th><th class="r">預估售出<br>（${esc(unit)}）</th>
         ${cols.map(x => `<th class="r" title="${esc(pname(x))}">${esc(prodLabel(x, cols))}<br>（${esc(unitOf(st, x))}）</th>`).join('')}
@@ -3177,6 +3245,7 @@ function vDash() {
       <div class="box"><h3>付款方式</h3>${payE.length ? `<div class="blist">${payE.map(([k, v]) => `<div class="bl"><span>${esc(k)}</span><span class="n">${money(v)}</span><div class="bar thick"><i style="width:${v / payMax * 100}%"></i></div></div>`).join('')}</div>` : '<p class="muted">沒有資料</p>'}</div>
     </div>`;
   $('#toEvent').onclick = () => { A.view = 'event'; store.set('aview', 'event'); renderAdmin(); };
+  bindClaimAlert($('#am'));
   const tp = $('#toPromo'); if (tp) tp.onclick = () => { A.view = 'promo'; store.set('aview', 'promo'); renderAdmin(); window.scrollTo(0, 0); };
   const tu = $('#toUnconf'); if (tu) tu.onclick = e => { e.preventDefault(); A.view = 'orders'; A.conf = 'no'; A.range = 'all'; store.set('aview', 'orders'); renderAdmin(); };
   const saveS = (id, patch) => { const s = A.d.sessions.find(x => x.id === id); act(() => api('apiSaveSession', { ...s, ...patch }), '已儲存'); };
@@ -3262,7 +3331,8 @@ function vOrders() {
   });
   const qi = $('#q'); qi.oninput = () => { A.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { vOrders(); const n = $('#q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
   $$('[data-void]').forEach(x => x.onclick = async () => {
-    if (await confirmBox('作廢這筆訂單？', `訂單 ${x.dataset.void} 會標記為作廢，現貨件數退回原出貨倉儲。`, '作廢', true)) act(() => api('apiVoidOrder', x.dataset.void), '已作廢並退回庫存');
+    const inClaim = (A.d.claims || []).find(c => c.orderIds.includes(x.dataset.void));
+    if (await confirmBox('作廢這筆訂單？', `訂單 ${x.dataset.void} 會標記為作廢，現貨件數退回原出貨倉儲。${inClaim ? `\n注意：這筆訂單的折扣券已列在請款單 #${inClaim.no}（${inClaim.status}），作廢後請和主辦方確認請款金額。` : ''}`, '作廢', true)) act(() => api('apiVoidOrder', x.dataset.void), '已作廢並退回庫存');
   });
 }
 
@@ -3436,6 +3506,89 @@ function vEvent() {
   $('#ev_save').onclick = () => act(() => api('apiSaveSettings', { eventName: $('#ev_n').value.trim(), eventNote: $('#ev_note').value.trim(), totalTarget: Number($('#ev_t').value) || 0, unit: $('#ev_u').value.trim() || '件' }), '已儲存');
 }
 
+/* ---- 折扣券請款：提醒、建立請款單、確認入帳（都要二次確認） ---- */
+function claimState(d) {
+  const by = {}; (d.claims || []).forEach(c => c.orderIds.forEach(id => by[id] = c));
+  const un = validOrders().filter(o => Number(o.couponAmount) > 0 && !by[o.orderId]);
+  const pending = (d.claims || []).filter(c => c.status !== '已收款');
+  return { by, un, unN: un.reduce((a, o) => a + Number(o.couponCount), 0), unAmt: un.reduce((a, o) => a + Number(o.couponAmount), 0),
+    pending, pendingAmt: pending.reduce((a, c) => a + c.amount, 0) };
+}
+function claimAlertHTML(d, withGo) {
+  const cl = claimState(d);
+  if (!cl.unAmt && !cl.pendingAmt) return '';
+  return `<div class="claimal">
+    ${cl.unAmt ? `<div class="ca"><div class="ct"><b>還有 ${fmtN(cl.unN)} 張折扣券、${money(cl.unAmt)} 尚未向主辦方請款</b><span class="lab">${fmtN(cl.un.length)} 筆訂單 · 最早 ${md(dKey(Math.min(...cl.un.map(o => o.time))))}。活動結束後請建立請款單，向主辦方請款。</span></div>
+      <button class="btn sm pri" data-newclaim>建立請款單</button></div>` : ''}
+    ${cl.pendingAmt ? `<div class="ca"><div class="ct"><b>已請款、尚未收到主辦方款項：${money(cl.pendingAmt)}</b><span class="lab">${cl.pending.map(c => `請款單 #${c.no}（${money(c.amount)}，${md(dKey(c.time))} 建立）`).join('、')}。收到款項後請到「活動配合」確認入帳。</span></div>
+      ${withGo ? '<button class="btn sm line" data-goclaim>前往確認</button>' : ''}</div>` : ''}
+  </div>`;
+}
+function bindClaimAlert(root = document) {
+  $$('[data-newclaim]', root).forEach(b => b.onclick = () => claimDialog());
+  $$('[data-goclaim]', root).forEach(b => b.onclick = () => { A.view = 'promo'; store.set('aview', 'promo'); renderAdmin(); setTimeout(() => { const el = $('#claims'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); });
+}
+function claimDialog() {
+  const d = A.d, today = dKey(Date.now());
+  let upTo = today;
+  const m = modal({ title: '建立請款單', wide: true, body: '<div id="cdb"></div>', foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="cnext">下一步：確認請款金額</button>' });
+  const pick = () => claimState(d).un.filter(o => dKey(o.time) <= upTo);
+  const draw = () => {
+    const os = pick(), n = os.reduce((a, o) => a + Number(o.couponCount), 0), amt = os.reduce((a, o) => a + Number(o.couponAmount), 0);
+    const days = {}; os.forEach(o => { const k = dKey(o.time), x = days[k] || (days[k] = { n: 0, amt: 0, o: 0 }); x.n += Number(o.couponCount); x.amt += Number(o.couponAmount); x.o++; });
+    $('#cdb', m).innerHTML = `<p style="margin:0 0 16px;color:var(--ink2)">把還沒請款的折扣券整理成一張請款單，金額交給主辦方核對。只包含已確認收款的訂單。</p>
+      <div class="two"><label class="field"><span>統計到哪一天（含）</span><input class="inp" type="date" id="cup" value="${esc(upTo)}" max="${today}"></label>
+      <label class="field"><span>備註（選填：請款對象、單據編號…）</span><input class="inp" id="cnote" value="${esc(m._note || '')}" placeholder="例：VGhouse 主辦方，12/8 寄出"></label></div>
+      ${os.length ? `<table class="t" style="margin-top:6px"><thead><tr><th>日期</th><th class="r">訂單</th><th class="r">張數</th><th class="r">金額</th></tr></thead><tbody>
+        ${Object.entries(days).sort().map(([k, x]) => `<tr><td class="n">${md(k)}（${WD[new Date(k + 'T12:00:00').getDay()]}）</td><td class="r n">${fmtN(x.o)}</td><td class="r n">${fmtN(x.n)}</td><td class="r n">${money(x.amt)}</td></tr>`).join('')}
+        </tbody><tfoot><tr><td>合計</td><td class="r n">${fmtN(os.length)}</td><td class="r n">${fmtN(n)}</td><td class="r n">${money(amt)}</td></tr></tfoot></table>`
+        : '<p class="muted" style="margin-top:10px">這個日期以前沒有尚未請款的折扣券。</p>'}`;
+    $('#cup', m).onchange = e => { m._note = $('#cnote', m).value; upTo = e.target.value || today; draw(); };
+    $('#cnext', m).disabled = !os.length;
+    m._cur = { n, amt, os };
+  };
+  draw();
+  $('#cnext', m).onclick = async () => {
+    const { n, amt, os } = m._cur, note = $('#cnote', m).value.trim();
+    const no = (d.claims || []).reduce((a, c) => Math.max(a, c.no), 0) + 1;
+    if (!await confirmBox(`確認建立請款單 #${no}？`, `共 ${fmtN(n)} 張折扣券、請款金額 ${money(amt)}（${fmtN(os.length)} 筆訂單，統計到 ${md(upTo)}）。建立後這些訂單會標記為「已請款」；之後新增的折扣券會留到下一張請款單。`, '確認建立')) return;
+    try { const r = await act(() => api('apiCreateClaim', { upTo, note, expectAmount: amt }), '已建立請款單'); m.close(); } catch (e) {}
+  };
+}
+function receiveClaimDialog(c) {
+  const m = modal({ title: `確認收到款項 · 請款單 #${c.no}`, body: `<p style="margin:0 0 16px;color:var(--ink2)">請款金額 ${money(c.amount)}（${fmtN(c.count)} 張）。請確認主辦方的款項已經入帳。</p>
+      <div class="two"><label class="field"><span>實際收到金額（NT$）</span><input class="inp n" id="rga" type="number" min="0" value="${c.amount}"></label>
+      <label class="field"><span>備註（選填：入帳日期、帳戶…）</span><input class="inp" id="rgn" placeholder="例：12/20 匯入中信"></label></div>`,
+    foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="rgo">下一步</button>' });
+  $('#rgo', m).onclick = async () => {
+    const v = $('#rga', m).value.trim(), got = Math.round(Number(v));
+    if (v === '' || !(got >= 0)) return toast('請輸入實際收到的金額', 'err');
+    const diff = got - c.amount;
+    if (!await confirmBox(`確認已收到 ${money(got)}？`, diff ? `與請款金額 ${money(c.amount)} ${diff < 0 ? '少了' : '多了'} ${money(Math.abs(diff))}，確認後會記錄差額。確認後無法再取消這張請款單。` : `與請款金額相符。確認後這張請款單會標記為「已收款」，無法再取消。`, '確認收款', !!diff)) return;
+    try { await act(() => api('apiReceiveClaim', c.id, got, $('#rgn', m).value), '已確認收款'); m.close(); } catch (e) {}
+  };
+}
+function claimsBoxHTML(d) {
+  const cl = claimState(d), void_ = new Set(d.orders.filter(o => o.status === '作廢').map(o => o.orderId));
+  return `<div class="lbl lab" id="claims" style="margin:22px 0 8px">請款單</div>
+    ${(d.claims || []).length ? `<div class="scroll"><table class="t mcard"><thead><tr><th>請款單</th><th>建立</th><th>統計到</th><th class="r">訂單</th><th class="r">張數</th><th class="r">請款金額</th><th>狀態</th><th></th></tr></thead><tbody>
+      ${d.claims.slice().reverse().map(c => { const vd = c.orderIds.filter(id => void_.has(id)).length, diff = c.status === '已收款' ? c.receivedAmount - c.amount : 0;
+        return `<tr><td class="mtl">#${c.no}${c.note ? `<br><span class="faint" style="font-size:13px">${esc(c.note)}</span>` : ''}</td><td class="n">${fmtDT(c.time)}<br><span class="faint" style="font-size:12px">${esc(c.createdBy)}</span></td><td class="n">${md(c.upTo)}</td>
+        <td class="r n">${fmtN(c.orderIds.length)}${vd ? `<br><span class="tag red">${vd} 筆已作廢</span>` : ''}</td><td class="r n">${fmtN(c.count)}</td><td class="r n mtr">${money(c.amount)}</td>
+        <td>${c.status === '已收款' ? `<span class="tag ok">已收款 ${money(c.receivedAmount)}</span>${diff ? `<br><span class="lab" style="color:var(--red)">差額 ${diff > 0 ? '+' : '−'}${money(Math.abs(diff))}</span>` : ''}<br><span class="faint" style="font-size:12px">${fmtDT(c.receivedAt)} · ${esc(c.receivedBy)}</span>${c.receivedNote ? `<br><span class="faint" style="font-size:13px">${esc(c.receivedNote)}</span>` : ''}`
+          : '<span class="tag amb">已請款 · 待入帳</span>'}</td>
+        <td class="r mact" style="white-space:nowrap">${c.status === '已收款' ? '' : `<button class="btn sm pri" data-rcv="${esc(c.id)}">確認收到款項</button> <button class="btn sm ghost" data-ccl="${esc(c.id)}">取消</button>`}</td></tr>`; }).join('')}
+    </tbody></table></div>` : `<p class="muted">${cl.unAmt ? '還沒有請款單。活動結束後按「建立請款單」。' : '還沒有請款單。'}</p>`}
+    ${cl.unAmt && (d.claims || []).length ? `<p class="lab" style="margin-top:10px;color:var(--amb)">另有 ${fmtN(cl.unN)} 張（${money(cl.unAmt)}）尚未放進請款單。</p>` : ''}`;
+}
+function bindClaims(d) {
+  $$('[data-rcv]').forEach(b => b.onclick = () => receiveClaimDialog(d.claims.find(c => c.id === b.dataset.rcv)));
+  $$('[data-ccl]').forEach(b => b.onclick = async () => {
+    const c = d.claims.find(x => x.id === b.dataset.ccl);
+    if (await confirmBox(`取消請款單 #${c.no}？`, `${fmtN(c.count)} 張、${money(c.amount)} 會回到「尚未請款」，可以重新建立請款單。只有在還沒送給主辦方、或主辦方退回時才取消。`, '取消請款單', true)) act(() => api('apiCancelClaim', c.id), '已取消請款單');
+  });
+}
+
 /* ---- 活動配合：主辦方折扣券、抽獎贈品 ---- */
 /* 折扣券：只算已確認收款的訂單；營收照原價，客人少付的部分向主辦方請款 */
 function couponStats(d, orders) {
@@ -3470,9 +3623,9 @@ function vPromo() {
   const pmap = Object.fromEntries(d.products.map(x => [x.id, x]));
   const c = (v, cls = 'r n') => `<td class="${cls}">${v}</td>`;
   $('#am').innerHTML = head('活動配合', '活動配合', '主辦方的折扣券與抽獎贈品。折扣券在結帳時選擇，營收照原價計算，客人少付的部分列為向主辦方請款；抽獎贈品會扣庫存，但不計入售出與營收。', '<button class="btn pri" data-xls>導出 Excel</button>')
-    + `<div class="kpis">
+    + claimAlertHTML(d, false) + `<div class="kpis">
       <div class="kpi main"><span class="lab">折扣券已使用（張）</span><b class="n">${fmtN(cs.n)}</b><span class="s">已確認收款的訂單</span></div>
-      <div class="kpi"><span class="lab">向主辦方請款（NT$）</span><b class="n">${fmtN(cs.amt)}</b><span class="s">${fmtN(cs.list.length)} 筆訂單</span></div>
+      <div class="kpi"><span class="lab">向主辦方請款（NT$）</span><b class="n">${fmtN(cs.amt)}</b><span class="s">${(cl => cl.unAmt ? `<span style="color:var(--amb)">尚未請款 ${money(cl.unAmt)}</span>` : cl.pendingAmt ? `<span style="color:var(--amb)">待入帳 ${money(cl.pendingAmt)}</span>` : cs.amt ? '已全部收款' : '&nbsp;')(claimState(d))}</span></div>
       <div class="kpi"><span class="lab">抽獎贈品累計（${esc(unit)}）</span><b class="n">${fmtN(gs.total)}</b><span class="s">不計入營收</span></div>
       <div class="kpi"><span class="lab">今日贈品（${esc(unit)}）</span><b class="n">${fmtN(gs.today)}</b><span class="s">&nbsp;</span></div>
     </div>
@@ -3484,9 +3637,10 @@ function vPromo() {
       ${cs.days.length ? `<div class="lbl lab" style="margin:22px 0 8px">每日請款明細</div><div class="scroll"><table class="t mcard mkv"><thead><tr><th>日期</th>${cs.ids.filter(id => cs.per[id]).map(id => `<th class="r">${esc(cs.name(id))}（張）</th>`).join('')}<th class="r">合計（張）</th><th class="r">請款金額</th></tr></thead><tbody>
         ${cs.days.map(r => `<tr><td class="n mtl">${md(r.day)}（${WD[new Date(r.day + 'T12:00:00').getDay()]}）</td>${cs.ids.filter(id => cs.per[id]).map(id => c(fmtN(r.by[id] || 0))).join('')}${c(fmtN(r.n))}${c(money(r.amt))}</tr>`).join('')}
         </tbody><tfoot><tr><td>合計</td>${cs.ids.filter(id => cs.per[id]).map(id => c(fmtN(cs.per[id].n))).join('')}${c(fmtN(cs.n))}${c(money(cs.amt))}</tr></tfoot></table></div>
-        <details style="margin-top:16px"><summary class="lab" style="cursor:pointer">使用折扣券的訂單（${fmtN(cs.list.length)} 筆）▾</summary><div class="scroll"><table class="t" style="min-width:720px"><thead><tr><th>時間</th><th>訂單編號</th><th>銷售人員</th><th>場次</th><th>折扣券</th><th class="r">張數</th><th class="r">請款金額</th><th class="r">客人實付</th></tr></thead><tbody>
-          ${cs.list.map(o => `<tr><td class="n">${fmtDT(o.time)}</td><td class="n">${esc(o.orderId)}</td><td>${esc(o.staffName)}</td><td>${esc(o.sessionName)}</td><td>${esc(o.couponText)}</td>${c(fmtN(o.couponCount))}${c(money(o.couponAmount))}${c(money(o.collected))}</tr>`).join('')}
+        <details style="margin-top:16px"><summary class="lab" style="cursor:pointer">使用折扣券的訂單（${fmtN(cs.list.length)} 筆）▾</summary><div class="scroll"><table class="t" style="min-width:720px"><thead><tr><th>時間</th><th>訂單編號</th><th>銷售人員</th><th>場次</th><th>折扣券</th><th class="r">張數</th><th class="r">請款金額</th><th class="r">客人實付</th><th>請款</th></tr></thead><tbody>
+          ${(cl => cs.list.map(o => `<tr><td class="n">${fmtDT(o.time)}</td><td class="n">${esc(o.orderId)}</td><td>${esc(o.staffName)}</td><td>${esc(o.sessionName)}</td><td>${esc(o.couponText)}</td>${c(fmtN(o.couponCount))}${c(money(o.couponAmount))}${c(money(o.collected))}<td>${cl.by[o.orderId] ? `<span class="tag ${cl.by[o.orderId].status === '已收款' ? 'ok' : 'amb'}">#${cl.by[o.orderId].no} ${esc(cl.by[o.orderId].status)}</span>` : '<span class="tag">未請款</span>'}</td></tr>`).join(''))(claimState(d))}
         </tbody></table></div></details>` : ''}
+      ${claimsBoxHTML(d)}
       <p class="lab" style="margin-top:14px">只統計已確認收款的訂單；未確認或作廢的訂單不列入請款。</p>
     </div>
     <div class="box"><h3>抽獎贈品<span class="sp"></span><button class="btn sm pri" id="addG">＋ 新增贈品活動</button></h3>
@@ -3506,6 +3660,7 @@ function vPromo() {
       </tbody></table></div>` : ''}
       <p class="lab" style="margin-top:14px">贈品會從銷售人員選的倉儲扣庫存（庫存異動原因為「抽獎贈品」），作廢時退回。</p>
     </div>`;
+  bindClaimAlert($('#am')); bindClaims(d);
   $('#addC').onclick = () => couponEditor();
   $$('[data-ec]').forEach(b => b.onclick = () => couponEditor(d.coupons.find(x => x.id === b.dataset.ec)));
   $('#addG').onclick = () => giveawayEditor();
