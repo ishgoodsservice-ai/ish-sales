@@ -45,8 +45,8 @@ const SHEETS = {
                heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細'] },
   items:     { name: '訂單明細', cols: ['time','orderId','productId','productName','kind','qty','listPrice','amount','sessionId','staffName','locationId','status'],
                heads: ['時間','訂單編號','品項ID','品項','類型','數量','原價','實收金額','場次ID','銷售人員','出貨位置ID','狀態'] },
-  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status'],
-               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動','贈送數量','人員ID','人員','場次ID','得獎者','備註','狀態'] },
+  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value'],
+               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值'] },
   payments:  { name: '綠界付款', cols: ['time','tradeNo','orderId','amount','status','rtnCode','rtnMsg','ecpayTradeNo','paymentType','paymentDate','simulate'],
                heads: ['建立時間','綠界訂單編號','訂單編號','金額','狀態','RtnCode','RtnMsg','綠界交易編號','付款方式','付款時間','模擬付款'] },
   coupons:   { name: '活動折扣券', cols: ['id','name','amount','maxPerOrder','active','note','sort','createdAt'], heads: ['ID','名稱','面額','每筆上限（0＝不限）','啟用','說明','排序','建立時間'] },
@@ -88,6 +88,9 @@ const DEFAULTS = {
   theme: 'dark',
   logoColorDark: '',
   logoColorLight: '',
+  prEnabled: true,
+  prNeedTo: true,
+  prReasons: ['公關', '合作夥伴', '招待', '樣品', '其他'],
 };
 
 /* ============================================================
@@ -208,7 +211,8 @@ function apiSummary(sid) {
   const acc = staff_(sid);
   const st = settings_();
   return { summary: summary_(acc), stock: stockMap_(), theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight,
-    coupons: couponsOut_(), giveaways: giveawaysOut_().filter(function (g) { return g.active; }) };
+    coupons: couponsOut_(), giveaways: giveawaysOut_().filter(function (g) { return g.active; }),
+    live: { prEnabled: st.prEnabled, prNeedTo: st.prNeedTo, prReasons: st.prReasons, staffEdit: st.staffEdit } };
 }
 
 /** 銷售端「倉儲」分頁：各倉儲庫存＋最近異動 */
@@ -489,6 +493,7 @@ function apiAdminData() {
     giveaways: giveawaysOut_(),
     gifts: giftsOut_(),
     claims: claimsOut_(),
+    pr: prOut_(),
     staff: staffOut_().map(function (u) { u.orders = orderCount[u.id] || 0; return u; }),
     admins: admins_(),
     owner: ownerEmail_(),
@@ -526,6 +531,7 @@ function apiSaveSettings(s) {
   if (s.transferAccounts !== undefined) cur.transferAccounts = cleanAccounts_(s.transferAccounts);
   cur.transferName = String(cur.transferName || '轉帳').trim() || '轉帳';
   if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'dark';
+  cur.prReasons = (Array.isArray(cur.prReasons) ? cur.prReasons : String(cur.prReasons || '').split(/[,，、\n]/)).map(function (x) { return String(x).trim().slice(0, 20); }).filter(String).slice(0, 12);
   ['logoColorDark', 'logoColorLight'].forEach(function (k) { var v = String(cur[k] || ''); cur[k] = v === 'accent' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''; });
   writeSettings_(cur);
   if (s.logo !== undefined) saveImage_('logo', s.logo);
@@ -1135,6 +1141,78 @@ function apiCancelClaim(id) {
   return true;
 }
 
+/* ---- 公關贈送（店家送出）：不收費、扣庫存、不計入售出與營收。紀錄存在庫存異動（kind = pr），同一次登記共用一個 ref ---- */
+function prRows_() { return read_('stockLog').filter(function (l) { return l.kind === 'pr'; }); }
+function prOut_() {
+  return prRows_().map(function (l) {
+    return { ref: String(l.ref), time: ms_(l.time), date: l.time instanceof Date ? dfmt_(l.time) : '', productId: String(l.productId), productName: String(l.productName),
+             qty: num_(l.qty), value: num_(l.value), locationId: String(l.locationId), locationName: String(l.locationName), staffId: String(l.staffId), staffName: String(l.staffName),
+             sessionId: String(l.sessionId || ''), to: String(l.winner || ''), reason: String(l.promoName || ''), note: String(l.note || ''), status: String(l.status || '正常') };
+  }).reverse();
+}
+function prUsage_() {
+  const t = today_(), u = { today: 0, total: 0 };
+  prRows_().forEach(function (l) { if (l.status === '作廢') return; const q = num_(l.qty); u.total += q; if (l.time instanceof Date && dfmt_(l.time) === t) u.today += q; });
+  return u;
+}
+function apiRecordPr(sid, g) {
+  const acc = staff_(sid), st = settings_();
+  if (!st.prEnabled) throw new Error('管理者未開放公關贈送登記');
+  g = g || {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const pmap = indexBy_(read_('products'), 'id'), merged = {};
+    (g.lines || []).forEach(function (l) {
+      const q = Math.round(Number(l.qty) || 0); if (q <= 0) return;
+      if (!pmap[l.productId]) throw new Error('找不到品項：' + l.productId);
+      merged[l.productId] = (merged[l.productId] || 0) + q;
+    });
+    const pids = Object.keys(merged);
+    if (!pids.length) throw new Error('請選擇要送出的品項與數量');
+    const to = String(g.to || '').trim().slice(0, 60);
+    if (st.prNeedTo && !to) throw new Error('請填寫送給誰');
+    const reason = String(g.reason || '').trim().slice(0, 30);
+    const locs = indexBy_(read_('locations'), 'id'), loc = locs[g.locationId] || locs[acc.locationId];
+    if (!loc) throw new Error('找不到出貨倉儲，請在「我」重新選擇');
+    const now = new Date(), sess = currentSession_(sessionsOut_(), now, st);
+    const ref = 'PR-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
+    applyStock_(pids.map(function (pid) {
+      const p = pmap[pid], q = merged[pid];
+      return { productId: pid, locationId: String(loc.id), delta: -q, reason: '公關贈送' + (to ? '：' + to : '') + '（' + acc.name + '）', ref: ref,
+        meta: { kind: 'pr', promoName: reason, qty: q, value: num_(p.price) * q, staffId: acc.id, staffName: acc.name, sessionId: sess ? sess.id : '',
+                winner: to, note: String(g.note || '').trim().slice(0, 120), status: '正常' } };
+    }));
+    return { ref: ref, summary: summary_(acc), stock: stockMap_() };
+  } finally { lock.releaseLock(); }
+}
+function voidPr_(ref, who) {
+  const rows = prRows_().filter(function (r) { return String(r.ref) === String(ref) && r.status !== '作廢'; });
+  if (!rows.length) throw new Error('找不到可作廢的送禮紀錄');
+  rows.forEach(function (l) { setCell_('stockLog', l._row, 'status', '作廢'); });
+  applyStock_(rows.map(function (l) { return { productId: String(l.productId), locationId: String(l.locationId), delta: num_(l.qty), reason: '公關贈送作廢退回（' + who + '）', ref: String(ref) }; }));
+  return rows;
+}
+function apiMyPr(sid) {
+  const acc = staff_(sid), t = today_();
+  return prOut_().filter(function (x) { return x.date === t; }).map(function (x) { x.mine = x.staffId === acc.id; return x; });
+}
+function apiVoidMyPr(sid, ref) {
+  const acc = staff_(sid), st = settings_();
+  if (!st.staffEdit) throw new Error('管理者未開放銷售端刪除紀錄');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const l = prRows_().filter(function (r) { return String(r.ref) === String(ref); })[0];
+    if (!l || String(l.staffId) !== acc.id) throw new Error('只能刪除自己登記的送禮紀錄');
+    voidPr_(ref, acc.name);
+    return { summary: summary_(acc), stock: stockMap_() };
+  } finally { lock.releaseLock(); }
+}
+function apiVoidPr(ref) {
+  const me = admin_();
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { voidPr_(ref, me); return true; } finally { lock.releaseLock(); }
+}
+
 function summary_(acc) {
   const t = today_(), st = settings_(), sessions = sessionsOut_();
   const okIds = {}; read_('orders').forEach(function (o) { if (counted_(o)) okIds[String(o.orderId)] = true; });
@@ -1158,6 +1236,7 @@ function summary_(acc) {
   const target = num_(st.totalTarget) || sessions.reduce(function (a, s) { return a + s.target; }, 0);
   return {
     gifts: giftUsage_(),
+    pr: prUsage_(),
     date: t,
     session: currentSession_(sessions, new Date(), st),
     today: { units: tu, revenue: tr, pre: tp, orders: ao, myOrders: mo, myRevenue: mr, myUnconfirmed: mu },
@@ -1621,6 +1700,7 @@ html.mlock{overflow:hidden}
 .gift .gq{font-size:13px;color:var(--ink2)}
 .gift .gq .n{color:var(--ink)}
 .gift.full{border-color:var(--line2)}
+.gift.prc{border-style:dashed}
 .gift.full .gq{color:var(--amb)}
 .glog{margin-top:6px}
 .glog .gl{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -2252,10 +2332,11 @@ function renderHome() {
   const ps = M.data.products;
   $('#mm').innerHTML = `${st.show.today ? heroHTML({ st, sess, sold: ev ? ev.units : sm.today.units, target: sess ? sess.target : 0, locName: locName(M.loc), today: sm.date, next: nx }) : ''}
     ${st.show.stats ? statsHTML({ st, t: sm.today }) : ''}
-    ${giftCardsHTML()}
+    ${giftCardsHTML()}${prCardHTML()}
     <div class="sec"><h2>品項</h2><span class="lab">${ps.length} items</span></div>
     ${ps.length ? `<div class="grid" id="grid">${ps.map(p => tileHTML(p, { st, qty: cartQty(p.id), stock: stockAt(p.id) })).join('')}</div>` : '<div class="empty">還沒有上架的品項<br><small>請到後台「品項與組合」新增</small></div>'}`;
   $$('[data-gift]', $('#mm')).forEach(b => b.onclick = () => giftSheet(b.dataset.gift));
+  $$('[data-pr]', $('#mm')).forEach(b => b.onclick = () => prSheet());
   const g = $('#grid');
   if (g) g.onclick = e => {
     const a = e.target.closest('[data-add]'), s = e.target.closest('[data-sub]');
@@ -2292,6 +2373,66 @@ function renderCartBar() {
 };
 
 /** 結帳畫面（新增與修改共用） */
+/* ---- 公關贈送（店家送出）：首頁入口＋登記視窗 ---- */
+function prCardHTML() {
+  const st = M.data.settings; if (!st.prEnabled) return '';
+  const u = M.data.summary.pr || { today: 0, total: 0 };
+  return `<section class="gift prc"><div class="gt"><span class="lab">公關贈送</span><b>店家送出</b>
+    <div class="gq">今日已送 <span class="n">${fmtN(u.today)}</span> ${esc(st.unit)} · 不收費、不計營收</div></div>
+    <button class="btn line" data-pr>登記送禮</button></section>`;
+}
+const groupByRef = rows => { const g = {}; rows.forEach(r => { const x = g[r.ref] || (g[r.ref] = Object.assign({}, r, { lines: [], qty: 0, value: 0 })); x.lines.push(r); x.qty += r.qty; x.value += r.value || 0; }); return Object.values(g).sort((a, b) => b.time - a.time); };
+function prSheet() {
+  const st = M.data.settings, reasons = (st.prReasons || []).length ? st.prReasons : ['公關'];
+  const f = { q: {}, to: '', reason: reasons[0], note: '' };
+  let busyGo = false, log = null;
+  const m = modal({ title: '公關贈送登記', body: '<div id="prs"></div>', foot: '<button class="btn pri lg" id="prgo">確認送出</button>' });
+  const total = () => Object.values(f.q).reduce((a, n) => a + n, 0);
+  const draw = () => {
+    const ps = M.data.products, n = total();
+    const val = ps.reduce((a, p) => a + (f.q[p.id] || 0) * p.price, 0);
+    $('#prs', m).innerHTML = `<p class="note" style="margin-top:0">不收費、不計入售出與營收，會從「${esc(locName(M.loc))}」扣庫存。</p>
+      <div class="lbl lab">送出品項</div>
+      ${ps.map(p => { const q = f.q[p.id] || 0; return `<div class="cline"><div class="top"><span class="nm">${esc(pname(p))}</span><span class="lab n">存 ${fmtN(stockAt(p.id))}</span></div>
+        <div class="ctl"><div class="step"><button data-pq="${esc(p.id)}" data-d="-1" ${q ? '' : 'disabled'}>−</button><span class="n">${q}</span><button data-pq="${esc(p.id)}" data-d="1">+</button></div><span class="sp"></span><span class="lab n">${q ? '價值 ' + money(q * p.price) : ''}</span></div></div>`; }).join('') || '<p class="faint">沒有上架的品項</p>'}
+      <div class="lbl lab">送給誰${st.prNeedTo ? '（必填）' : '（選填）'}</div><input class="inp" data-pf="to" value="${esc(f.to)}" placeholder="例：VGhouse 策展人 王小姐">
+      <div class="lbl lab">原因</div><div class="chips" id="prr">${reasons.map(r => `<button class="chip ${f.reason === r ? 'on' : ''}" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+      <div class="lbl lab">備註（選填）</div><input class="inp" data-pf="note" value="${esc(f.note)}" placeholder="例：店長同意、附名片">
+      ${n ? `<div class="grand" style="margin-top:18px"><span class="lab">共 ${fmtN(n)} ${esc(st.unit)} · 以售價計</span><span class="n">${money(val)}</span></div>` : ''}
+      <div class="lbl lab">今天的送禮紀錄</div><div class="glog">${log === null ? '<span class="faint">載入中…</span>' : log.length ? log.map(x => `<div class="gl ${x.status === '作廢' ? 'void' : ''}"><span class="lab n">${fmtT(x.time)}</span>
+        <span class="gtx">${x.lines.map(l => `${esc(l.productName)} <span class="faint n">× ${l.qty}</span>`).join('<br>')}<br><span class="faint" style="font-size:13px">${esc([x.to, x.reason].filter(Boolean).join(' · '))}</span><br><span class="lab">${esc(x.staffName)} · ${esc(x.locationName)}${x.status === '作廢' ? ' · 已刪除' : ''}</span></span>
+        ${x.mine && x.status !== '作廢' && st.staffEdit ? `<button class="btn sm danger" data-prdel="${esc(x.ref)}">刪除</button>` : ''}</div>`).join('') : '<span class="faint">今天還沒有送出</span>'}</div>`;
+    const go = $('#prgo', m); go.disabled = !n || busyGo || (st.prNeedTo && !f.to.trim()); go.textContent = n ? `確認送出（${fmtN(n)} ${st.unit}）` : '確認送出';
+    $$('[data-pq]', m).forEach(b => b.onclick = () => { const id = b.dataset.pq; f.q[id] = Math.max(0, (f.q[id] || 0) + +b.dataset.d); draw(); });
+    $$('#prr .chip', m).forEach(b => b.onclick = () => { f.reason = b.dataset.v; draw(); });
+    $$('[data-pf]', m).forEach(i => i.oninput = () => { f[i.dataset.pf] = i.value; const g = $('#prgo', m); g.disabled = !total() || busyGo || (st.prNeedTo && !f.to.trim()); });
+    $$('[data-prdel]', m).forEach(b => b.onclick = async () => {
+      const x = log.find(r => r.ref === b.dataset.prdel);
+      if (!await confirmBox('刪除這筆送禮紀錄？', `${x.lines.map(l => l.productName + ' × ' + l.qty).join('、')}${x.to ? '（' + x.to + '）' : ''}。刪除後會退回「${x.locationName}」的庫存。`, '刪除', true)) return;
+      try { const r = await api('apiVoidMyPr', M.sid, x.ref); M.data.summary = r.summary; M.data.stock = r.stock; toast('已刪除並退回庫存'); await loadLog(); }
+      catch (e) { if (!e.handled) toast(e.message, 'err'); }
+    });
+  };
+  const loadLog = async () => { try { log = groupByRef(await api('apiMyPr', M.sid)); } catch (e) { log = []; } if (document.body.contains(m)) draw(); };
+  m.onclose = () => { if (M.tab === 'sell') renderHome(); };
+  draw(); loadLog();
+  $('#prgo', m).onclick = async () => {
+    const lines = Object.entries(f.q).filter(([, n]) => n > 0).map(([productId, qty]) => ({ productId, qty }));
+    if (!lines.length) return toast('請選擇要送出的品項', 'err');
+    if (st.prNeedTo && !f.to.trim()) return toast('請填寫送給誰', 'err');
+    const desc = lines.map(l => pname(M.data.products.find(p => p.id === l.productId)) + ' × ' + l.qty).join('、');
+    if (!await confirmBox('確認送出？', `${desc}\n送給：${f.to.trim() || '（未填）'} · 原因：${f.reason}\n不收費，會從「${locName(M.loc)}」扣庫存。`, '確認送出')) return;
+    busyGo = true; draw();
+    try {
+      const r = await api('apiRecordPr', M.sid, { lines, to: f.to, reason: f.reason, note: f.note, locationId: M.loc });
+      M.data.summary = r.summary; M.data.stock = r.stock;
+      if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+      toast(`已登記送禮 ${total()} ${st.unit}`);
+      m.close();
+    } catch (e) { busyGo = false; if (!e.handled) toast(isNetErr(e) ? '網路不穩，沒有登記成功，請稍後再試' : e.message, 'err'); if (document.body.contains(m)) draw(); }
+  };
+}
+
 /* ---- 抽獎贈品：首頁卡片＋登記視窗（扣庫存、不計入營收） ---- */
 const giftUse = id => (M.data.summary.gifts || {})[id] || { today: 0, total: 0 };
 const giftLeft = gv => { const u = giftUse(gv.id); return Math.min(gv.dailyLimit ? gv.dailyLimit - u.today : Infinity, gv.totalLimit ? gv.totalLimit - u.total : Infinity); };
@@ -2637,7 +2778,7 @@ function exportDialog() {
   const m = modal({ title: '導出 Excel 報告',
     body: `<div class="lab" style="margin-bottom:8px">期間</div>
       <div class="seg" id="xr" style="flex-wrap:wrap">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button type="button" data-r="${k}" class="${r === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-      <p class="note" style="margin-top:16px">一份檔案包含：摘要（含付款方式）、每日銷售、訂單、訂單明細、品項統計、個人績效、折扣券請款、抽獎贈品、庫存現況、庫存異動。<br>訂單裡有客人的姓名、電話與地址，請小心保管、不要隨意轉傳。</p>`,
+      <p class="note" style="margin-top:16px">一份檔案包含：摘要（含付款方式）、每日銷售、訂單、訂單明細、品項統計、個人績效、折扣券請款、抽獎贈品、公關贈送、庫存現況、庫存異動。<br>訂單裡有客人的姓名、電話與地址，請小心保管、不要隨意轉傳。</p>`,
     foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="xgo">下載 Excel</button>' });
   $$('#xr button', m).forEach(b => b.onclick = () => { r = b.dataset.r; $$('#xr button', m).forEach(x => x.classList.toggle('on', x === b)); });
   $('#xgo', m).onclick = async () => {
@@ -2667,6 +2808,7 @@ async function exportExcel(range) {
   // 1 摘要
   const byPay = {}; ok.forEach(o => { const k = o.payment || '—'; (byPay[k] = byPay[k] || { n: 0, v: 0 }); byPay[k].n++; byPay[k].v += N(o.collected); });
   ok.filter(o => N(o.couponAmount)).forEach(o => { const k = '折扣券（向主辦方請款）'; (byPay[k] = byPay[k] || { n: 0, v: 0 }); byPay[k].n++; byPay[k].v += N(o.couponAmount); });
+  const prR = (d.pr || []).filter(g => g.time >= a && g.time < b && (range !== 'event' || !d.sessions.length || d.sessions.some(s => s.id === g.sessionId))).sort((x, y) => x.time - y.time);
   const giftsR = (d.gifts || []).filter(g => g.time >= a && g.time < b && (range !== 'event' || !d.sessions.length || d.sessions.some(s => s.id === g.sessionId))).sort((x, y) => x.time - y.time);
   sheets.push({ name: '摘要', widths: [26, 18, 30, 16], rows: [
     [{ v: (st.appName || '-ish') + ' 銷售報告', s: 't' }],
@@ -2680,6 +2822,7 @@ async function exportExcel(range) {
     ['折扣券（張）', sum(ok, o => o.couponCount), '主辦方折扣券'], ['折扣券請款金額（NT$）', sum(ok, o => o.couponAmount), '向主辦方請款；營收已含此金額'],
     ...(cl0 => [['尚未請款（NT$）', cl0.unAmt, '全部期間，尚未建立請款單'], ['已請款待入帳（NT$）', cl0.pendingAmt, '全部期間'], ['主辦方已付款（NT$）', sum((d.claims || []).filter(c => c.status === '已收款'), c => c.receivedAmount), '全部期間']])(claimState(d)),
     [`抽獎贈品（${unit}）`, sum(giftsR.filter(g => g.status !== '作廢'), g => g.qty), '扣庫存，不計入售出與營收'],
+    [`公關贈送（${unit}）`, sum(prR.filter(g => g.status !== '作廢'), g => g.qty), `扣庫存，不計入售出與營收；以售價計 NT$${fmtN(sum(prR.filter(g => g.status !== '作廢'), g => g.value))}`],
     ['未確認收款（筆）', unconf.length, '尚未計入'], ['未確認收款金額（NT$）', sum(unconf, o => o.collected)],
     ['作廢（筆）', voids.length],
     ...(target ? [[`目標（${unit}）`, target, sessIn.length + ' 個場次'], ['目標達成率', { v: units / target, s: 'p' }]] : []),
@@ -2747,6 +2890,12 @@ async function exportExcel(range) {
     [], [{ v: '贈送紀錄（扣庫存，不計入營收）', s: 'b' }],
     H(['時間', '活動', '品項', '數量', '倉儲', '人員', '得獎者', '備註', '狀態', '紀錄編號']),
     ...giftsR.map(g => [dt(g.time), g.promoName, g.productName, N(g.qty), g.locationName, g.staffName, g.winner || '', g.note || '', g.status || '正常', g.ref]),
+  ] });
+  const prS = prStats(d, prR);
+  sheets.push({ name: '公關贈送', freeze: 1, autoFilter: true, rows: [
+    H(['時間', '送給誰', '原因', '品項', '數量', '售價價值（NT$）', '成本價值（NT$）', '倉儲', '人員', '備註', '狀態', '紀錄編號']),
+    ...prR.map(g => { const cv = prS.costOf(g); return [dt(g.time), g.to, g.reason, g.productName, N(g.qty), N(g.value), cv === null ? '' : cv, g.locationName, g.staffName, g.note || '', g.status || '正常', g.ref]; }),
+    [{ v: '合計（不含作廢）', s: 'b' }, '', '', '', { v: prS.qty, s: 'bn' }, { v: prS.value, s: 'bn' }, prS.cost === null ? '' : { v: prS.cost, s: 'bn' }],
   ] });
   // 7 庫存現況
   sheets.push({ name: '庫存現況', freeze: 1, rows: [
@@ -2853,7 +3002,7 @@ async function flushPending() {
 }
 async function refreshSummary(force) {
   if (!M.sid || (!force && (document.querySelector('.ov') || M.cart.length))) return;
-  try { const r = await api('apiSummary', M.sid); M.data.summary = r.summary; M.data.stock = r.stock; if (r.coupons) M.data.coupons = r.coupons; if (r.giveaways) M.data.giveaways = r.giveaways;
+  try { const r = await api('apiSummary', M.sid); M.data.summary = r.summary; M.data.stock = r.stock; if (r.coupons) M.data.coupons = r.coupons; if (r.giveaways) M.data.giveaways = r.giveaways; if (r.live) Object.assign(M.data.settings, r.live);
     const ms = M.data.settings; if (r.theme && r.theme !== ms.theme) { ms.theme = r.theme; applyTheme(r.theme); }
     if ('logoColorDark' in r && (r.logoColorDark !== ms.logoColorDark || r.logoColorLight !== ms.logoColorLight)) { ms.logoColorDark = r.logoColorDark; ms.logoColorLight = r.logoColorLight; store.set('lastSettings', { ...store.get('lastSettings', {}), logoColorDark: ms.logoColorDark, logoColorLight: ms.logoColorLight }); if (!document.querySelector('.ov')) { renderSell(); return; } }
     renderPending(); if (M.tab === 'sell' && !document.querySelector('.ov')) renderHome(); } catch (e) {}
@@ -3204,7 +3353,9 @@ function vDash() {
   const byS = {}; evOrders.forEach(o => { const x = byS[o.staffName] = byS[o.staffName] || { n: 0, u: 0, r: 0 }; x.n++; x.u += Number(o.units) || 0; x.r += Number(o.total) || 0; });
   const byPay = {}; evOrders.forEach(o => byPay[o.payment || '—'] = (byPay[o.payment || '—'] || 0) + (Number(o.collected) || 0));
   const cpAmt = evOrders.reduce((a, o) => a + (Number(o.couponAmount) || 0), 0); if (cpAmt) byPay['折扣券（向主辦方請款）'] = cpAmt;
-  const cpN = evOrders.reduce((a, o) => a + (Number(o.couponCount) || 0), 0), giftN = d.gifts.filter(g => g.status !== '作廢' && inEvent(g)).reduce((a, g) => a + g.qty, 0);
+  // 活動配合列：全部期間（贈品上限、請款都是累計）
+  const cpN = orders.reduce((a, o) => a + (Number(o.couponCount) || 0), 0), cpAll = orders.reduce((a, o) => a + (Number(o.couponAmount) || 0), 0);
+  const giftN = d.gifts.filter(g => g.status !== '作廢').reduce((a, g) => a + g.qty, 0), prN = (d.pr || []).filter(g => g.status !== '作廢').reduce((a, g) => a + g.qty, 0);
   const low = Number(st.lowStock) || 0;
   const alerts = d.products.filter(x => x.active).map(x => ({ p: x, tot: stockTotal(d.stock, x.id), safety: x.safety === '' ? low : x.safety })).filter(x => x.tot <= x.safety);
   const pmap = Object.fromEntries(d.products.map(x => [x.id, x]));
@@ -3219,7 +3370,7 @@ function vDash() {
       <div class="kpi"><span class="lab">距目標還差（${esc(unit)}）</span><b class="n">${target ? fmtN(Math.max(0, target - sold)) : '—'}</b><span class="s">${target && sold >= target ? '已達標' : '&nbsp;'}</span></div>
       <div class="kpi"><span class="lab">預購登記累計（${esc(unit)}）</span><b class="n">${fmtN(pre)}</b><span class="s">不計入售出</span></div>
     </div>
-    ${cpN || giftN || d.coupons.some(x => x.active) || d.giveaways.some(x => x.active) ? `<div class="box promoline"><span class="lab">活動配合</span><span>折扣券 <b class="n">${fmtN(cpN)}</b> 張 · 向主辦方請款 <b class="n">${money(cpAmt)}</b></span><span>抽獎贈品 <b class="n">${fmtN(giftN)}</b> ${esc(unit)}</span><span class="sp"></span><button class="btn sm line" id="toPromo">查看 →</button></div>` : ''}
+    ${cpN || giftN || prN || d.coupons.some(x => x.active) || d.giveaways.some(x => x.active) ? `<div class="box promoline"><span class="lab">活動配合</span><span>折扣券 <b class="n">${fmtN(cpN)}</b> 張 · 向主辦方請款 <b class="n">${money(cpAll)}</b></span><span>抽獎贈品 <b class="n">${fmtN(giftN)}</b> ${esc(unit)}</span><span>公關贈送 <b class="n">${fmtN(prN)}</b> ${esc(unit)}</span><span class="sp"></span><button class="btn sm line" id="toPromo">查看 →</button></div>` : ''}
     <div class="box"><h3>每日銷售登記<span class="sp"></span><span class="lab">黃色欄位可直接修改 · 其餘自動計算</span></h3>
       ${ss.length ? `<div class="scroll"><table class="t daily mcard mkv"><thead><tr><th>日期</th><th style="min-width:150px">場次</th><th class="r">預估售出<br>（${esc(unit)}）</th>
         ${cols.map(x => `<th class="r" title="${esc(pname(x))}">${esc(prodLabel(x, cols))}<br>（${esc(unitOf(st, x))}）</th>`).join('')}
@@ -3589,6 +3740,50 @@ function bindClaims(d) {
   });
 }
 
+/* ---- 公關贈送（後台） ---- */
+function prStats(d, rows) {
+  const ok = rows.filter(r => r.status !== '作廢'), pmap = Object.fromEntries(d.products.map(p => [p.id, p]));
+  const costOf = r => { const p = pmap[r.productId]; return p && p.cost !== '' && p.cost != null ? Number(p.cost) * r.qty : null; };
+  const byP = {}; ok.forEach(r => { const x = byP[r.productId] || (byP[r.productId] = { name: r.productName, qty: 0, value: 0, cost: 0, hasCost: true }); x.qty += r.qty; x.value += r.value; const c = costOf(r); if (c === null) x.hasCost = false; else x.cost += c; });
+  const costs = ok.map(costOf);
+  return { ok, byP: Object.values(byP).sort((a, b) => b.qty - a.qty), qty: ok.reduce((a, r) => a + r.qty, 0), value: ok.reduce((a, r) => a + r.value, 0),
+    cost: costs.every(c => c !== null) ? costs.reduce((a, c) => a + c, 0) : null, costOf };
+}
+function prBoxHTML(d) {
+  const st = d.settings, unit = st.unit, ps = prStats(d, d.pr || []), groups = groupByRef(d.pr || []);
+  const c = (v, cls = 'r n') => `<td class="${cls}">${v}</td>`;
+  return `<div class="box" id="prbox"><h3>公關贈送（店家送出）<span class="sp"></span><button class="btn sm line" id="prSet">設定</button></h3>
+    <p class="lab" style="margin:10px 0 0">${st.prEnabled ? '<span class="tag ok">手機可登記</span>' : '<span class="tag">手機未開放</span>'} · 送給誰${st.prNeedTo ? '必填' : '選填'} · 原因選項：${esc((st.prReasons || []).join('、') || '—')}</p>
+    ${ps.qty ? `<div class="promoline" style="padding:16px 0 4px;border:0"><span>累計送出 <b class="n">${fmtN(ps.qty)}</b> ${esc(unit)}</span><span>以售價計 <b class="n">${money(ps.value)}</b></span>${ps.cost !== null ? `<span>以成本計 <b class="n">${money(ps.cost)}</b></span>` : '<span class="faint">部分品項沒有填成本</span>'}</div>
+      <div class="lbl lab" style="margin:18px 0 8px">依品項</div><div class="scroll"><table class="t mcard mkv"><thead><tr><th>品項</th><th class="r">數量（${esc(unit)}）</th><th class="r">售價價值</th><th class="r">成本價值</th></tr></thead><tbody>
+        ${ps.byP.map(x => `<tr><td class="mtl">${esc(x.name)}</td>${c(fmtN(x.qty))}${c(money(x.value))}${c(x.hasCost ? money(x.cost) : '—')}</tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin-top:14px">還沒有送禮紀錄。銷售人員在手機首頁按「登記送禮」就會出現在這裡。</p>'}
+    ${groups.length ? `<div class="lbl lab" style="margin:22px 0 8px">送禮紀錄</div><div class="scroll"><table class="t mcard ocard" style="min-width:900px"><thead><tr><th>時間</th><th>送給誰</th><th>原因</th><th>品項</th><th class="r">數量</th><th class="r">售價價值</th><th>倉儲</th><th>人員</th><th>備註</th><th></th></tr></thead><tbody>
+      ${groups.slice(0, 400).map(g => `<tr class="${g.status === '作廢' ? 'void' : ''}"><td class="n mtl" style="white-space:nowrap">${fmtDT(g.time)}</td><td class="mnl">${esc(g.to) || '<span class="faint">—</span>'}</td><td>${esc(g.reason)}</td>
+        <td style="white-space:nowrap">${g.lines.map(l => `${esc(l.productName)} <span class="faint n">×${l.qty}</span>`).join('<br>')}</td><td class="r n mtr">${fmtN(g.qty)}</td>${c(money(g.value))}<td>${esc(g.locationName)}</td><td>${esc(g.staffName)}</td><td>${esc(g.note) || '<span class="faint">—</span>'}</td>
+        <td class="r mact">${g.status === '作廢' ? '<span class="tag">已作廢</span>' : `<button class="btn sm danger" data-vpr="${esc(g.ref)}">作廢</button>`}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    <p class="lab" style="margin-top:14px">送禮會從銷售人員選的倉儲扣庫存（庫存異動原因為「公關贈送」），作廢時退回；不計入售出、營收與請款。</p>
+  </div>`;
+}
+function bindPr(d) {
+  const b = $('#prSet'); if (b) b.onclick = () => prSettingsDialog();
+  $$('[data-vpr]').forEach(x => x.onclick = async () => {
+    const g = groupByRef(d.pr).find(r => r.ref === x.dataset.vpr);
+    if (await confirmBox('作廢這筆送禮？', `${g.lines.map(l => l.productName + ' × ' + l.qty).join('、')}${g.to ? '（送給 ' + g.to + '）' : ''}，${g.staffName} 於 ${fmtDT(g.time)} 登記。會退回「${g.locationName}」的庫存。`, '作廢', true)) act(() => api('apiVoidPr', g.ref), '已作廢並退回庫存');
+  });
+}
+function prSettingsDialog() {
+  const st = A.d.settings; let en = !!st.prEnabled, need = !!st.prNeedTo;
+  const m = modal({ title: '公關贈送設定', body: `<div class="togrow" style="border-bottom:1px solid var(--line)"><div>手機可以登記公關贈送<small>開啟時手機首頁會出現「登記送禮」</small></div><button class="sw ${en ? 'on' : ''}" id="pe" type="button"></button></div>
+      <div class="togrow" style="border-bottom:1px solid var(--line)"><div>「送給誰」必填<small>建議開啟，之後才查得到送給了誰</small></div><button class="sw ${need ? 'on' : ''}" id="pn" type="button"></button></div>
+      <label class="field" style="margin-top:16px"><span>原因選項（一行一個）</span><textarea class="inp" id="prs_r" rows="5">${esc((st.prReasons || []).join('\n'))}</textarea></label>`,
+    foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>' });
+  const pe = $('#pe', m), pn = $('#pn', m);
+  pe.onclick = () => { en = !en; pe.classList.toggle('on', en); };
+  pn.onclick = () => { need = !need; pn.classList.toggle('on', need); };
+  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveSettings', { prEnabled: en, prNeedTo: need, prReasons: $('#prs_r', m).value.split('\n') }), '已儲存'); m.close(); } catch (e) {} };
+}
+
 /* ---- 活動配合：主辦方折扣券、抽獎贈品 ---- */
 /* 折扣券：只算已確認收款的訂單；營收照原價，客人少付的部分向主辦方請款 */
 function couponStats(d, orders) {
@@ -3622,12 +3817,13 @@ function vPromo() {
   const cs = couponStats(d, validOrders()), gs = giftStats(d, d.gifts);
   const pmap = Object.fromEntries(d.products.map(x => [x.id, x]));
   const c = (v, cls = 'r n') => `<td class="${cls}">${v}</td>`;
-  $('#am').innerHTML = head('活動配合', '活動配合', '主辦方的折扣券與抽獎贈品。折扣券在結帳時選擇，營收照原價計算，客人少付的部分列為向主辦方請款；抽獎贈品會扣庫存，但不計入售出與營收。', '<button class="btn pri" data-xls>導出 Excel</button>')
+  $('#am').innerHTML = head('活動配合', '活動配合', '主辦方的折扣券、抽獎贈品，以及店家自己的公關贈送。折扣券在結帳時選擇，營收照原價計算，客人少付的部分列為向主辦方請款；抽獎贈品與公關贈送會扣庫存，但不計入售出與營收。', '<button class="btn pri" data-xls>導出 Excel</button>')
     + claimAlertHTML(d, false) + `<div class="kpis">
       <div class="kpi main"><span class="lab">折扣券已使用（張）</span><b class="n">${fmtN(cs.n)}</b><span class="s">已確認收款的訂單</span></div>
       <div class="kpi"><span class="lab">向主辦方請款（NT$）</span><b class="n">${fmtN(cs.amt)}</b><span class="s">${(cl => cl.unAmt ? `<span style="color:var(--amb)">尚未請款 ${money(cl.unAmt)}</span>` : cl.pendingAmt ? `<span style="color:var(--amb)">待入帳 ${money(cl.pendingAmt)}</span>` : cs.amt ? '已全部收款' : '&nbsp;')(claimState(d))}</span></div>
       <div class="kpi"><span class="lab">抽獎贈品累計（${esc(unit)}）</span><b class="n">${fmtN(gs.total)}</b><span class="s">不計入營收</span></div>
       <div class="kpi"><span class="lab">今日贈品（${esc(unit)}）</span><b class="n">${fmtN(gs.today)}</b><span class="s">&nbsp;</span></div>
+      ${(ps => `<div class="kpi"><span class="lab">公關贈送（${esc(unit)}）</span><b class="n">${fmtN(ps.qty)}</b><span class="s">以售價計 ${money(ps.value)}</span></div>`)(prStats(d, d.pr || []))}
     </div>
     <div class="box"><h3>主辦方折扣券<span class="sp"></span><button class="btn sm pri" id="addC">＋ 新增折扣券</button></h3>
       ${d.coupons.length ? `<div class="scroll"><table class="t mcard"><thead><tr><th>名稱</th><th class="r">面額</th><th class="r">每筆上限</th><th>狀態</th><th class="r">已使用（張）</th><th class="r">請款金額</th><th></th></tr></thead><tbody>
@@ -3659,8 +3855,8 @@ function vPromo() {
           <td>${esc([g.winner, g.note].filter(Boolean).join(' · ')) || '<span class="faint">—</span>'}</td><td class="r mact">${g.status === '作廢' ? '<span class="tag">已作廢</span>' : `<button class="btn sm danger" data-vg="${esc(g.ref)}">作廢</button>`}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
       <p class="lab" style="margin-top:14px">贈品會從銷售人員選的倉儲扣庫存（庫存異動原因為「抽獎贈品」），作廢時退回。</p>
-    </div>`;
-  bindClaimAlert($('#am')); bindClaims(d);
+    </div>` + prBoxHTML(d);
+  bindClaimAlert($('#am')); bindClaims(d); bindPr(d);
   $('#addC').onclick = () => couponEditor();
   $$('[data-ec]').forEach(b => b.onclick = () => couponEditor(d.coupons.find(x => x.id === b.dataset.ec)));
   $('#addG').onclick = () => giveawayEditor();
