@@ -41,8 +41,8 @@ const SHEETS = {
   sessions:  { name: '活動場次', cols: ['id','date','name','target','note','sort','start','end'], heads: ['ID','日期','場次','預估售出','備註','排序','開始','結束'] },
   bundles:   { name: '組合優惠', cols: ['id','name','size','price','productIds','active','sort','remind','remindText'], heads: ['ID','名稱','件數','組合價','適用品項ID（逗號分隔，空白＝全部）','啟用','排序','選到時提醒','提醒內容'] },
   staff:     { name: '銷售人員', cols: ['id','name','locationId','active','sort','createdAt','uid','boundAt','boundDevice'], heads: ['ID','名稱','預設倉儲','啟用','排序','建立時間','綁定裝置ID','綁定時間','綁定裝置'] },
-  orders:    { name: '訂單', cols: ['time','orderId','sessionId','sessionName','staffId','staffName','locationId','locationName','payment','units','preUnits','sets','setsText','setsJson','subtotal','discount','total','preorderAmount','collected','customer','phone','note','status','device','clientId','payStatus','cashReceived','change','address','payKey','editedAt','confirmed','confirmedBy','confirmedAt','transferLast3','transferAccount','couponCount','couponAmount','couponText','couponJson'],
-               heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細'] },
+  orders:    { name: '訂單', cols: ['time','orderId','sessionId','sessionName','staffId','staffName','locationId','locationName','payment','units','preUnits','sets','setsText','setsJson','subtotal','discount','total','preorderAmount','collected','customer','phone','note','status','device','clientId','payStatus','cashReceived','change','address','payKey','editedAt','confirmed','confirmedBy','confirmedAt','transferLast3','transferAccount','couponCount','couponAmount','couponText','couponJson','email','taxId','taxTitle'],
+               heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細','Email','統一編號','公司抬頭'] },
   items:     { name: '訂單明細', cols: ['time','orderId','productId','productName','kind','qty','listPrice','amount','sessionId','staffName','locationId','status'],
                heads: ['時間','訂單編號','品項ID','品項','類型','數量','原價','實收金額','場次ID','銷售人員','出貨位置ID','狀態'] },
   stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value'],
@@ -88,6 +88,7 @@ const DEFAULTS = {
   theme: 'dark',
   logoColorDark: '',
   logoColorLight: '',
+  custPays: ['現金', '轉帳', '綠界掃碼'],
   prEnabled: true,
   prNeedTo: true,
   prReasons: ['公關', '合作夥伴', '招待', '樣品', '其他'],
@@ -284,7 +285,9 @@ function buildOrder_(acc, order, st, base) {
   const sum = function (kind, f) { return pr.lines.filter(function (l) { return l.kind === kind; }).reduce(function (a, l) { return a + l[f]; }, 0); };
   const revenue = sum('現貨', 'net'), preAmt = sum('預購', 'net');
   const hasPre = pr.lines.some(function (l) { return l.kind === '預購'; });
-  const customer = String(order.customer || '').trim(), phone = String(order.phone || '').trim(), address = String(order.address || '').trim();
+  const customer = String(order.customer || '').trim().slice(0, 60), phone = String(order.phone || '').trim().slice(0, 30), address = String(order.address || '').trim().slice(0, 200);
+  const email = String(order.email || '').trim().slice(0, 120), taxId = String(order.taxId || '').replace(/\s/g, ''), taxTitle = String(order.taxTitle || '').trim().slice(0, 80);
+  custCheck_(st, String(order.payment || ''), { customer: customer, phone: phone, email: email, address: address, taxId: taxId });
   if (hasPre && st.preorderContact && !customer && !phone) throw new Error('預購需要填寫客人姓名或電話');
   if (hasPre && st.preorderAddress && !address) throw new Error('預購需要填寫地址');
   const due = revenue + (st.preorderPaid ? preAmt : 0);
@@ -312,7 +315,7 @@ function buildOrder_(acc, order, st, base) {
       sets: pr.applied.reduce(function (a, x) { return a + x.sets; }, 0),
       setsText: pr.applied.filter(function (a) { return a.sets; }).map(function (a) { return a.name + '×' + a.sets; }).join('、'),
       setsJson: JSON.stringify(setsObj), subtotal: pr.subtotal, discount: pr.discount, total: revenue, preorderAmount: preAmt, collected: collected,
-      customer: customer, phone: phone, address: address, note: String(order.note || ''),
+      customer: customer, phone: phone, address: address, note: String(order.note || ''), email: email, taxId: taxId, taxTitle: taxTitle,
       payStatus: ecpay ? '待付款' : '已收款', cashReceived: received, change: received === '' ? '' : received - collected, payKey: '',
       confirmed: confirmed, confirmedBy: confirmed ? (noPay ? '（無需收款）' : acc.name) : '', confirmedAt: confirmed ? new Date() : '',
       transferLast3: last3, transferAccount: isTransfer ? String(order.transferAccount || '').slice(0, 80) : '',
@@ -451,6 +454,17 @@ function apiSetPayment(sid, orderId, payment, cashReceived) {
   } finally { lock.releaseLock(); }
 }
 function ecpayCfg_() { return DB.ecpayPublic(); }
+/** 指定的付款方式要留顧客資料：姓名、電話、Email、地址必填；統編選填（填了要 8 碼） */
+function custCheck_(st, payment, c) {
+  if (c.phone && !/^\d{8,15}$/.test(c.phone.replace(/[\s\-()+#]/g, ''))) throw new Error('電話格式不對，請再確認');
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email)) throw new Error('Email 格式不對，請再確認');
+  if (c.taxId && !/^\d{8}$/.test(c.taxId)) throw new Error('統一編號要是 8 碼數字');
+  if ((st.custPays || []).indexOf(payment) < 0) return;
+  if (!c.customer) throw new Error('請填寫顧客姓名');
+  if (!c.phone) throw new Error('請填寫顧客電話');
+  if (!c.email) throw new Error('請填寫顧客 Email');
+  if (!c.address) throw new Error('請填寫顧客地址');
+}
 function isEcpay_(st, payment) { return !!st.ecpayEnabled && !!payment && payment === st.ecpayName; }
 function randKey_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 24); }
 
@@ -531,6 +545,7 @@ function apiSaveSettings(s) {
   if (s.transferAccounts !== undefined) cur.transferAccounts = cleanAccounts_(s.transferAccounts);
   cur.transferName = String(cur.transferName || '轉帳').trim() || '轉帳';
   if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'dark';
+  cur.custPays = (Array.isArray(cur.custPays) ? cur.custPays : []).map(function (x) { return String(x).trim(); }).filter(String);
   cur.prReasons = (Array.isArray(cur.prReasons) ? cur.prReasons : String(cur.prReasons || '').split(/[,，、\n]/)).map(function (x) { return String(x).trim().slice(0, 20); }).filter(String).slice(0, 12);
   ['logoColorDark', 'logoColorLight'].forEach(function (k) { var v = String(cur[k] || ''); cur[k] = v === 'accent' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''; });
   writeSettings_(cur);
@@ -1685,6 +1700,21 @@ html.mlock{overflow:hidden}
 .bund{display:flex;align-items:center;gap:12px;border:1px solid var(--ink);padding:12px 12px 12px 16px;margin-top:16px}
 .bund .t{flex:1;min-width:0}.bund b{display:block;font-weight:500}
 .bund.cpn{border-style:dashed}
+.cust>*+*{margin-top:10px}
+.cust .two{gap:10px}
+.inp.bad{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.ferr{margin:6px 0 0;color:var(--red);font-size:13px;min-height:0}
+.ferr:empty{display:none}
+.custopt{margin-top:18px}
+.custopt summary{cursor:pointer;padding:6px 0;list-style:none}
+.custopt summary::-webkit-details-marker{display:none}
+.custopt[open] summary{display:none}
+.ord .it{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.ord .it .amt{margin-left:auto;color:var(--ink2)}
+.cf{display:block}
+.cf>span{display:block;font-size:12px;color:var(--ink2);margin-bottom:5px;letter-spacing:.02em}
+.cf>span b{color:var(--red);font-weight:500;margin-left:3px}
+.cf>span em{font-style:normal;color:var(--ink3);margin-left:6px}
 .claimal{margin:0 0 22px;border:1px solid var(--amb);background:rgba(240,166,70,.08)}
 .claimal .ca{display:flex;align-items:center;gap:14px;padding:14px 18px;flex-wrap:wrap}
 .claimal .ca+.ca{border-top:1px solid rgba(240,166,70,.45)}
@@ -2498,6 +2528,32 @@ function giftSheet(id) {
   };
 }
 
+/* ---- 顧客資料：指定付款方式必填姓名、電話、Email、地址；統編選填 ---- */
+const custNeed = (st, pay) => (st.custPays || []).includes(pay);
+function custErr(st, pay, f) {
+  const ph = String(f.phone || '').trim(), em = String(f.email || '').trim(), tx = String(f.taxId || '').replace(/\s/g, '');
+  if (custNeed(st, pay)) {
+    if (!String(f.customer || '').trim()) return ['customer', '請填寫顧客姓名'];
+    if (!ph) return ['phone', '請填寫顧客電話'];
+    if (!em) return ['email', '請填寫顧客 Email'];
+    if (!String(f.address || '').trim()) return ['address', '請填寫顧客地址'];
+  }
+  if (ph && !/^\d{8,15}$/.test(ph.replace(/[\s\-()+#]/g, ''))) return ['phone', '電話格式不對，請再確認'];
+  if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return ['email', 'Email 格式不對，請再確認'];
+  if (tx && !/^\d{8}$/.test(tx)) return ['taxId', '統一編號要是 8 碼數字'];
+  return null;
+}
+function custBlockHTML(f, req) {
+  const i = (k, lb, need, ph, type, ac, mode) => `<label class="cf"><span>${lb}${need && req ? '<b>*</b>' : '<em>選填</em>'}</span><input class="inp" data-f="${k}" ${type ? `type="${type}"` : ''} ${mode ? `inputmode="${mode}"` : ''} autocomplete="${ac}" placeholder="${ph}" value="${esc(f[k] || '')}"></label>`;
+  return `<div class="lbl lab">顧客資料${req ? '（* 必填）' : ''}</div>
+    <div class="cust">
+      <div class="two">${i('customer', '姓名', 1, '王小明', '', 'name')}${i('phone', '電話', 1, '0912-345-678', 'tel', 'tel', 'tel')}</div>
+      ${i('email', 'Email', 1, 'name@example.com', 'email', 'email', 'email')}
+      ${i('address', '地址', 1, '縣市、區、路名與門牌', '', 'street-address')}
+      <div class="two">${i('taxId', '統一編號', 0, '8 碼', '', 'off', 'numeric')}${i('taxTitle', '公司抬頭', 0, '需要統編再填', '', 'organization')}</div>
+      <p class="ferr" id="cerr"></p>
+    </div>`;
+}
 /** 組合提醒：套用到設定了「選到時跳出提醒」的組合時跳出 */
 function bundleRemind(...bs) {
   bs = bs.filter(b => b && b.remind);
@@ -2510,7 +2566,7 @@ function bundleRemind(...bs) {
 function checkoutSheet({ cart, sets, coupons = {}, form, title = '確認銷售', submitLabel = '登記銷售', editing = false, onSubmit }) {
   const st = M.data.settings;
   const cpList = (M.data.coupons || []).filter(c => c.active || coupons[c.id]);
-  const f = Object.assign({ payment: M.payment, note: '', customer: '', phone: '', address: '' }, form);
+  const f = Object.assign({ payment: M.payment, note: '', customer: '', phone: '', address: '', email: '', taxId: '', taxTitle: '' }, form);
   if (!payOptions(st).includes(f.payment)) f.payment = payOptions(st)[0] || '';
   const m = modal({ title, body: '<div id="co"></div>', foot: `<button class="btn pri lg" id="go">${esc(submitLabel)}</button>` });
   const bundleOf = id => M.data.bundles.find(x => x.id === id) || {};
@@ -2545,10 +2601,12 @@ function checkoutSheet({ cart, sets, coupons = {}, form, title = '確認銷售',
           ${cpN ? `<div class="spec"><span>折扣券 ${cpN} 張（向主辦方請款）</span><span class="n" style="color:var(--ac)">−${money(cp)}</span></div>` : ''}
           ${hasPre ? `<div class="spec"><span>現貨（計入營收）</span><span class="n">${money(rev)}</span></div><div class="spec"><span>預購（${st.preorderPaid ? '本次一併收款' : '不計入本次收款'}）</span><span class="n">${money(pre)}</span></div>` : ''}
           <div class="grand"><span class="lab">本次收款</span><span class="n">${money(collect)}</span></div></div>
-        ${hasPre ? `<div class="lbl lab">預購資料${st.preorderContact ? '（姓名或電話必填）' : ''}</div><div class="two"><input class="inp" data-f="customer" placeholder="客人姓名" value="${esc(f.customer)}"><input class="inp" data-f="phone" type="tel" placeholder="電話" value="${esc(f.phone)}"></div>
-          <input class="inp" data-f="address" style="margin-top:10px" placeholder="地址${st.preorderAddress ? '（必填）' : '（宅配用，選填）'}" autocomplete="street-address" value="${esc(f.address)}">` : ''}
         <div class="lbl lab">付款方式</div><div class="chips" id="pay">${payOptions(st).map(x => `<button class="chip ${x === f.payment ? 'on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         ${isEcpayPay(st, f.payment) ? '<p class="note">登記後會顯示付款 QR code，請客人用手機相機掃描付款。</p>' : f.payment === st.cashName && collect ? '<p class="note">登記時會跳出現金收款視窗，自動計算找零。</p>' : ''}
+        ${custNeed(st, f.payment) ? custBlockHTML(f, true)
+          : hasPre ? `<div class="lbl lab">預購資料${st.preorderContact ? '（姓名或電話必填）' : ''}</div><div class="two"><input class="inp" data-f="customer" placeholder="客人姓名" value="${esc(f.customer)}"><input class="inp" data-f="phone" type="tel" placeholder="電話" value="${esc(f.phone)}"></div>
+          <input class="inp" data-f="address" style="margin-top:10px" placeholder="地址${st.preorderAddress ? '（必填）' : '（宅配用，選填）'}" autocomplete="street-address" value="${esc(f.address)}">`
+          : `<details class="custopt" ${f.customer || f.phone || f.email || f.taxId ? 'open' : ''}><summary class="lab">＋ 顧客資料／統編（選填）</summary>${custBlockHTML(f, false)}</details>`}
         <div class="lbl lab">備註</div><input class="inp" data-f="note" placeholder="選填：熟客、刻字、包裝…" value="${esc(f.note)}">
         <p class="lab" style="margin:18px 0 0">${esc(editing ? '修改訂單' : (sess ? sess.name : '一般銷售'))} · ${esc(locName(M.loc))} · ${esc(M.user.name)}</p>`;
     $$('[data-i][data-d]', m).forEach(b => b.onclick = () => { const l = cart[+b.dataset.i]; l.qty += +b.dataset.d; if (l.qty <= 0) cart.splice(+b.dataset.i, 1); draw(); });
@@ -2563,7 +2621,7 @@ function checkoutSheet({ cart, sets, coupons = {}, form, title = '確認銷售',
     $$('[data-cp]', m).forEach(b => b.onclick = () => { const id = b.dataset.cp; coupons[id] = Math.max(0, (coupons[id] || 0) + +b.dataset.d); draw(); });
     $$('[data-b]', m).forEach(b => b.onclick = () => { const a = pr.applied.find(x => x.id === b.dataset.b); sets[a.id] = Math.max(0, Math.min(a.max, a.sets + +b.dataset.d)); draw(); });
     $$('#pay .chip', m).forEach(b => b.onclick = () => { f.payment = b.dataset.v; if (!editing) { M.payment = f.payment; store.set('payment', M.payment); } draw(); });
-    $$('[data-f]', m).forEach(i => i.oninput = () => { f[i.dataset.f] = i.value; });
+    $$('[data-f]', m).forEach(i => i.oninput = () => { f[i.dataset.f] = i.value; i.classList.remove('bad'); const e = $('#cerr', m); if (e) e.textContent = ''; });
     $$('[data-rm]', m).forEach(b => b.onclick = () => bundleRemind(bundleOf(b.dataset.rm)));
     const fresh = pr.applied.filter(a => a.sets && !reminded.has(a.id) && bundleOf(a.id).remind);
     fresh.forEach(a => reminded.add(a.id));
@@ -2573,10 +2631,12 @@ function checkoutSheet({ cart, sets, coupons = {}, form, title = '確認銷售',
   draw();
   $('#go', m).onclick = async () => {
     if (!cart.length) return toast('沒有品項', 'err');
+    const ce = custErr(st, f.payment, f);
+    if (ce) { const inp = $(`[data-f="${ce[0]}"]`, m); const dt = inp && inp.closest('details'); if (dt) dt.open = true; if (inp) { inp.classList.add('bad'); inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); inp.focus({ preventScroll: true }); } const e = $('#cerr', m); if (e) e.textContent = ce[1]; return toast(ce[1], 'err'); }
     const { pr, collect } = calc(), sess = curSession();
     const setsReq = {}; pr.applied.forEach(a => setsReq[a.id] = a.sets);
     const order = { clientId: uid(), time: Date.now(), sessionId: sess ? sess.id : '', locationId: M.loc, payment: f.payment,
-      note: f.note.trim(), customer: f.customer.trim(), phone: f.phone.trim(), address: f.address.trim(), device: deviceName(), sets: setsReq,
+      note: f.note.trim(), customer: f.customer.trim(), phone: f.phone.trim(), address: f.address.trim(), email: f.email.trim(), taxId: f.taxId.replace(/\s/g, ''), taxTitle: f.taxTitle.trim(), device: deviceName(), sets: setsReq,
       coupons: Object.fromEntries(Object.entries(coupons).filter(([, n]) => n > 0)),
       lines: cart.map(l => ({ productId: l.productId, qty: l.qty, price: l.price, kind: l.kind })) };
     if (order.payment === st.cashName && collect > 0) {
@@ -2843,11 +2903,14 @@ async function exportExcel(range) {
   ] });
   // 3 訂單
   const tName = st.transferName || '轉帳';
+  const xItems = {}; d.items.forEach(i => (xItems[i.orderId] = xItems[i.orderId] || []).push(i));
   sheets.push({ name: '訂單', freeze: 1, autoFilter: true, rows: [
-    H(['時間', '訂單編號', '狀態', '計入統計', '收款確認', '確認人', '確認時間', '銷售人員', '裝置', '場次', '倉儲', '付款方式', '付款狀態', '轉帳末三碼', '轉入帳戶', `現貨（${unit}）`, `預購（${unit}）`, '組合組數', '組合內容', '小計', '折扣', '營收', '預購金額', '折扣券', '折扣券（張）', '折扣券金額', '本次收款', '現金實收', '找零', '客人', '電話', '地址', '備註', '最後修改']),
+    H(['時間', '訂單編號', '狀態', '計入統計', '收款確認', '確認人', '確認時間', '銷售人員', '裝置', '場次', '倉儲', '付款方式', '付款狀態', '轉帳末三碼', '轉入帳戶', `現貨（${unit}）`, `預購（${unit}）`, '組合組數', '組合內容', '小計', '折扣', '營收', '預購金額', '折扣券', '折扣券（張）', '折扣券金額', '本次收款', '現金實收', '找零', '品項明細', '顧客姓名', '電話', 'Email', '地址', '統一編號', '公司抬頭', '備註', '最後修改']),
     ...orders.map(o => [dt(o.time), o.orderId, o.status || '正常', counted(o) ? '是' : '否', o.status === '作廢' ? '' : o.confirmed ? '已確認' : '未確認', o.confirmedBy || '', dt(o.confirmedAt), o.staffName, o.device || '', o.sessionName || '', o.locationName || locName(o.locationId), o.payment,
       o.payStatus || '', o.transferLast3 || (o.payment === tName ? '' : ''), o.transferAccount || '', N(o.units), N(o.preUnits), N(o.sets), o.setsText || '', N(o.subtotal), N(o.discount), N(o.total), N(o.preorderAmount), o.couponText || '', N(o.couponCount), N(o.couponAmount), N(o.collected),
-      o.cashReceived === '' || o.cashReceived == null ? '' : N(o.cashReceived), o.change === '' || o.change == null ? '' : N(o.change), o.customer || '', o.phone || '', o.address || '', o.note || '', dt(o.editedAt)]),
+      o.cashReceived === '' || o.cashReceived == null ? '' : N(o.cashReceived), o.change === '' || o.change == null ? '' : N(o.change),
+      (xItems[o.orderId] || []).map(i => `${i.productName} ×${N(i.qty)} NT$${fmtN(N(i.amount))}${i.kind === '預購' ? '（預購）' : ''}`).join('；'),
+      o.customer || '', o.phone || '', o.email || '', o.address || '', o.taxId || '', o.taxTitle || '', o.note || '', dt(o.editedAt)]),
   ] });
   // 4 訂單明細
   const oById = {}; orders.forEach(o => oById[o.orderId] = o);
@@ -3084,12 +3147,13 @@ function orderHTML(o, actions) {
   return `<div class="ord ${voided ? 'void' : ''}"><div class="hd"><span class="lab n">${fmtT(o.time)}</span><span class="lab" style="white-space:nowrap">${esc(o.staffName)} · ${esc(o.payment)}</span>
       <span class="sp"></span><span class="n" style="white-space:nowrap">${amount}</span></div>
     ${tags ? `<div class="tags">${tags}</div>` : ''}
-    ${o.items.map(i => `<div class="it">${esc(i.productName)} <span class="faint n">× ${i.qty}</span>${i.kind === '預購' ? '<span class="tag amb">預購</span>' : ''}</div>`).join('')}
+    ${o.items.map(i => `<div class="it">${esc(i.productName)} <span class="faint n">× ${i.qty}</span>${i.kind === '預購' ? '<span class="tag amb">預購</span>' : ''}<span class="amt n">${money(i.amount)}</span></div>`).join('')}
     ${o.setsText ? `<div class="lab" style="margin-top:4px">${esc(o.setsText)}</div>` : ''}
     ${o.couponCount ? `<div class="lab" style="margin-top:4px">折扣券 ${esc(o.couponText)}（−${money(o.couponAmount)}）</div>` : ''}
     ${o.transferLast3 ? `<div class="lab" style="margin-top:4px">轉帳末三碼 ${esc(o.transferLast3)}${o.transferAccount ? ' · 轉入 ' + esc(o.transferAccount) : ''}</div>` : ''}
     ${o.cashReceived !== '' && o.cashReceived != null ? `<div class="lab" style="margin-top:4px">實收 ${money(o.cashReceived)} · 找零 ${money(o.change)}</div>` : ''}
-    ${o.customer || o.phone || o.address ? `<div class="lab" style="margin-top:4px">${esc([o.customer, o.phone, o.address].filter(Boolean).join(' · '))}</div>` : ''}
+    ${o.customer || o.phone || o.address || o.email ? `<div class="lab" style="margin-top:4px;text-transform:none">${esc([o.customer, o.phone, o.email].filter(Boolean).join(' · '))}${o.address ? '<br>' + esc(o.address) : ''}</div>` : ''}
+    ${o.taxId ? `<div class="lab" style="margin-top:4px">統編 ${esc(o.taxId)}${o.taxTitle ? ' · ' + esc(o.taxTitle) : ''}</div>` : ''}
     ${o.confirmed && o.confirmedBy && !voided ? `<div class="lab" style="margin-top:4px;color:var(--ok)">✓ 收款已確認 · ${esc(o.confirmedBy)}${o.confirmedAt ? ' ' + fmtT(o.confirmedAt) : ''}</div>` : ''}
     ${actions && !voided ? `<div class="row" style="margin-top:10px;flex-wrap:wrap">
       ${o.payStatus === '待付款' ? `<button class="btn sm ac" data-qr="${esc(o.orderId)}">顯示付款 QR</button>` : ''}
@@ -3148,7 +3212,7 @@ async function renderMe() {
     const sets = Object.assign({}, o.setsMap || {});
     M.data.bundles.forEach(bb => { if (sets[bb.id] === undefined) sets[bb.id] = 0; });
     checkoutSheet({ cart, sets, coupons: Object.assign({}, o.couponMap || {}), editing: true, title: '修改訂單', submitLabel: '儲存修改',
-      form: { payment: o.payment, note: o.note, customer: o.customer, phone: o.phone, address: o.address },
+      form: { payment: o.payment, note: o.note, customer: o.customer, phone: o.phone, address: o.address, email: o.email || '', taxId: o.taxId || '', taxTitle: o.taxTitle || '' },
       onSubmit: async (order, { close }) => {
         const r = await api('apiEditMyOrder', M.sid, o.orderId, order);
         M.data.summary = r.summary; M.data.stock = r.stock; close();
@@ -3443,7 +3507,7 @@ function vOrders() {
   const itemsBy = {}; d.items.forEach(i => (itemsBy[i.orderId] = itemsBy[i.orderId] || []).push(i));
   let list = d.orders.filter(o => o.time >= a && o.time < b && (A.range !== 'event' || d.sessions.some(s => s.id === o.sessionId))
     && (!A.staff || o.staffName === A.staff) && (A.sess === '*' || o.sessionId === A.sess) && (!A.conf || (A.conf === 'no' ? !o.confirmed && o.status !== '作廢' : o.confirmed)));
-  if (q) list = list.filter(o => [o.orderId, o.staffName, o.payment, o.payStatus, o.sessionName, o.note, o.customer, o.phone, o.address, o.device, o.couponText, ...(itemsBy[o.orderId] || []).map(i => i.productName)].join(' ').toLowerCase().includes(q));
+  if (q) list = list.filter(o => [o.orderId, o.staffName, o.payment, o.payStatus, o.sessionName, o.note, o.customer, o.phone, o.address, o.email, o.taxId, o.taxTitle, o.device, o.couponText, ...(itemsBy[o.orderId] || []).map(i => i.productName)].join(' ').toLowerCase().includes(q));
   list = list.slice().sort((x, y) => y.time - x.time);
   const ok = list.filter(counted);
   const staffs = [...new Set(d.orders.map(o => o.staffName))];
@@ -3458,10 +3522,10 @@ function vOrders() {
     <div class="scroll"><table class="t mcard ocard" style="min-width:1240px"><thead><tr><th>時間</th><th>來源</th><th>場次</th><th>品項</th><th class="r">組</th><th class="r">營收</th><th class="r">預購</th><th>付款／收款</th><th>收款確認</th><th style="white-space:nowrap">客人／地址／備註</th><th></th></tr></thead><tbody>
     ${list.slice(0, 600).map(o => `<tr class="${o.status === '作廢' ? 'void' : ''}"><td class="n mtl" style="white-space:nowrap">${fmtDT(o.time)}<br><span class="lab">${esc(o.orderId)}</span></td>
       <td class="mnl">${esc(o.staffName)}<br><span class="lab">${esc(o.device)}</span></td><td class="mnl mnr" style="white-space:nowrap">${esc(o.sessionName)}</td>
-      <td style="white-space:nowrap">${(itemsBy[o.orderId] || []).map(i => `${esc(i.productName)} <span class="faint n">×${i.qty}</span>${i.kind === '預購' ? ' <span class="tag amb">預購</span>' : ''}`).join('<br>')}</td>
+      <td style="white-space:nowrap">${(itemsBy[o.orderId] || []).map(i => `${esc(i.productName)} <span class="faint n">×${i.qty}</span> <span class="n" style="color:var(--ink2)">${money(i.amount)}</span>${i.kind === '預購' ? ' <span class="tag amb">預購</span>' : ''}`).join('<br>')}</td>
       <td class="r n">${Number(o.sets) || ''}</td><td class="r n mtr">${money(o.total)}</td><td class="r n">${Number(o.preorderAmount) ? money(o.preorderAmount) : ''}</td><td style="white-space:nowrap">${esc(o.payment)}${o.transferLast3 ? `<br><span class="lab">末三碼 ${esc(o.transferLast3)}</span>` : ''}${o.couponCount ? `<br><span class="lab">折扣券 ${fmtN(o.couponCount)} 張 −${fmtN(o.couponAmount)}</span>` : ''}${o.payStatus && o.payStatus !== '已收款' ? `<br><span class="tag ${PAYTAG[o.payStatus] || ''}">${esc(o.payStatus)}</span>` : ''}${o.cashReceived !== '' && o.cashReceived != null ? `<br><span class="lab">實收 ${fmtN(o.cashReceived)}／找 ${fmtN(o.change)}</span>` : ''}</td>
       <td style="white-space:nowrap">${o.status === '作廢' ? '' : o.confirmed ? `<span class="tag ok">已確認</span><br><span class="lab">${esc(o.confirmedBy || '—')}${o.confirmedAt ? ' ' + fmtDT(o.confirmedAt) : ''}</span>` : `<span class="tag amb">未確認</span><br><button class="btn sm line" data-acf="${esc(o.orderId)}" style="margin-top:4px">標記已確認</button>`}</td>
-      <td style="min-width:200px;max-width:300px">${esc([o.customer, o.phone].filter(Boolean).join(' '))}${o.address ? `<br><span class="faint">${esc(o.address)}</span>` : ''}${o.note ? `<br><span class="faint">${esc(o.note)}</span>` : ''}${o.editedAt ? `<br><span class="tag">已修改 ${fmtDT(o.editedAt)}</span>` : ''}</td>
+      <td style="min-width:220px;max-width:320px">${esc([o.customer, o.phone].filter(Boolean).join(' '))}${o.email ? `<br><span class="faint">${esc(o.email)}</span>` : ''}${o.address ? `<br><span class="faint">${esc(o.address)}</span>` : ''}${o.taxId ? `<br><span class="tag">統編 ${esc(o.taxId)}${o.taxTitle ? ' ' + esc(o.taxTitle) : ''}</span>` : ''}${o.note ? `<br><span class="faint">${esc(o.note)}</span>` : ''}${o.editedAt ? `<br><span class="tag">已修改 ${fmtDT(o.editedAt)}</span>` : ''}</td>
       <td class="r mact">${o.status === '作廢' ? '<span class="tag">已作廢</span>' : `<button class="btn sm danger" data-void="${esc(o.orderId)}">作廢</button>`}</td></tr>`).join('') || '<tr><td colspan="11" class="faint" style="text-align:center;padding:48px">沒有符合的訂單</td></tr>'}
     </tbody></table></div>${list.length > 600 ? '<p class="lab">只顯示最近 600 筆。</p>' : ''}`;
   $$('#rg button').forEach(x => x.onclick = () => { A.range = x.dataset.r; vOrders(); });
@@ -4018,6 +4082,9 @@ function vAppSet() {
       <div class="box"><h3>銷售規則</h3><div style="height:14px"></div>
         <label class="field"><span>付款方式（一行一種，順序即手機上的順序；綠界掃碼在「系統」開啟後會自動加在最後）</span><textarea class="inp" id="pays">${esc((dr.payments || []).join('\n'))}</textarea></label>
         <label class="field"><span>哪一個付款方式要跳出「現金收款＋找零」視窗</span><select class="inp" id="cashN">${(dr.payments || []).map(p => `<option ${p === dr.cashName ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="" ${dr.cashName ? '' : 'selected'}>（不使用）</option></select></label>
+        <div class="lab" style="margin:6px 0 8px">要留顧客資料的付款方式（姓名、電話、Email、地址必填；統編選填）</div>
+        <div class="chips" id="custp">${[...new Set([...(dr.payments || []), ...(d.settings.ecpayEnabled ? [d.settings.ecpayName] : [])])].map(p => `<button type="button" class="chip ${(dr.custPays || []).includes(p) ? 'on' : ''}" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        <p class="note" style="margin:8px 0 14px">選到的付款方式，手機結帳時一定要填完顧客資料才能登記；其他付款方式可以選填。</p>
         ${tg('staffEdit', '銷售人員可修改／刪除自己的訂單', '在手機「我」的訂單列表操作；後台會標示「已修改」並保留刪除紀錄')}
         ${tg('allowPriceEdit', '允許銷售端修改單價', '確認畫面可以改價（打折、議價）')}
         ${tg('allowPreorder', '允許預購登記', '現貨不足時自動轉為預購，不計入售出')}
@@ -4049,13 +4116,14 @@ function vAppSet() {
     const ci = $('input[type=color]', r); ci.oninput = () => { dr[k] = ci.value.toUpperCase(); mark(ci.parentNode); pv(); };
   });
   $$('#thm button').forEach(b => b.onclick = () => { dr.theme = b.dataset.t; $$('#thm button').forEach(x => x.classList.toggle('on', x === b)); pv(); });
+  $$('#custp .chip').forEach(b => b.onclick = () => { b.classList.toggle('on'); dr.custPays = $$('#custp .chip.on').map(x => x.dataset.v); });
   $('#pays').oninput = e => { dr.payments = e.target.value.split('\n').map(x => x.trim()).filter(Boolean); };
   $('#cashN').onchange = e => { dr.cashName = e.target.value; };
   let logo;
   $('#lgf').onchange = async e => { try { logo = dr.logo = await processImage(e.target.files[0], false); $('#lg img').src = logo; pv(); } catch (er) { toast(er.message, 'err'); } };
   const lx = $('#lgx'); if (lx) lx.onclick = () => { logo = dr.logo = ''; $('#lg img').src = LOGO; lx.remove(); pv(); };
   $('#save').onclick = () => {
-    const out = {}; ['appName', 'announcement', 'accent', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
+    const out = {}; ['appName', 'announcement', 'accent', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'custPays', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
     if (logo !== undefined) out.logo = logo;
     act(() => api('apiSaveSettings', out), '已儲存，手機重新整理後套用');
   };
