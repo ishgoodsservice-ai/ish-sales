@@ -1278,6 +1278,40 @@ function apiEditStockLog(row, e) {
   } finally { lock.releaseLock(); }
 }
 
+/** 後台勾選刪除庫存異動。restore = true 時先把數量退回庫存（只限後台調整／調撥，調撥會連同另一半一起），並留下一筆「刪除退回」紀錄 */
+function apiDeleteStockLogs(rows, opt) {
+  const me = admin_();
+  opt = opt || {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const all = realLog_(), want = {};
+    (rows || []).forEach(function (r) { want[String(r)] = true; });
+    let pick = all.filter(function (l) { return want[String(l._row)]; });
+    if (!pick.length) throw new Error('請先勾選要刪除的紀錄');
+    pick.forEach(function (l) {
+      if ((l.kind === 'gift' || l.kind === 'pr') && l.status !== '作廢') throw new Error('抽獎贈品／公關贈送的紀錄請到「活動配合」作廢，作廢後才能在這裡刪除');
+    });
+    let added = 0;
+    if (opt.restore) {
+      pick.forEach(function (l) { if (!logEditable_(l)) throw new Error('「' + l.productName + '」' + (l.status === '作廢' ? '已作廢' : '是銷售／贈品／送禮的紀錄') + '，不能退回庫存；請改選「只刪除紀錄」'); });
+      const have = {}; pick.forEach(function (l) { have[l._row] = true; });
+      pick.slice().forEach(function (l) {
+        if (l.ref !== '調撥') return;
+        const pr = transferPair_(all, l);
+        if (!pr) throw new Error('找不到「' + l.productName + '」這筆調撥的另一半，請改選「只刪除紀錄」');
+        if (!have[pr._row]) { have[pr._row] = true; pick.push(pr); added++; }
+      });
+      applyStock_(pick.filter(function (l) { return num_(l.delta); }).map(function (l) {
+        return { productId: String(l.productId), locationId: String(l.locationId), delta: -num_(l.delta),
+                 reason: '刪除異動並退回：原 ' + (num_(l.delta) > 0 ? '+' : '') + num_(l.delta) + ' ' + String(l.reason).slice(0, 40) + '（' + me + '）', ref: '後台刪除' };
+      }));
+    }
+    const del = {}; pick.forEach(function (l) { del[String(l._row)] = true; });
+    deleteWhere_('stockLog', function (r) { return r.kind !== 'fb' && del[String(r._row)]; });
+    return { deleted: pick.length, pairs: added };
+  } finally { lock.releaseLock(); }
+}
+
 /* ---- 意見回饋 ---- */
 const FBCATS_ = ['系統問題', '商品／庫存', '客人反應', '建議', '其他'];
 function feedbackOut_(l) {
@@ -1817,6 +1851,14 @@ html.mlock{overflow:hidden}
 .hamb.has{position:relative}
 .hamb.has::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--amb)}
 .slog tr.void td{opacity:.45}
+.slbar{display:flex;align-items:center;gap:12px;margin:12px 0 4px;flex-wrap:wrap}
+.ck{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.ck input{width:16px;height:16px;accent-color:var(--ink);margin:0}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.opt input{margin-top:4px;accent-color:var(--ink)}
+.opt b{display:block;font-weight:500}
+.opt small{display:block;color:var(--ink2);margin-top:3px;line-height:1.5}
+.opt.off{opacity:.5;cursor:default}
 .slog .ed{cursor:pointer}
 @media (max-width:760px){.fbsum{grid-template-columns:repeat(3,1fr)}.fbsum .w{grid-column:1/-1}}
 .claimal{margin:0 0 22px;border:1px solid var(--amb);background:rgba(240,166,70,.08)}
@@ -2596,6 +2638,27 @@ function bindFeedback(d) {
   });
 }
 
+/* ---- 庫存異動勾選刪除 ---- */
+const slSelectable = l => !((l.kind === 'gift' || l.kind === 'pr') && l.status !== '作廢');
+function deleteLogsDialog(list) {
+  const canRestore = list.every(l => l.qtyEditable), trN = list.filter(l => l.ref === '調撥').length;
+  const net = {}, add = l => { const k = l.productName + '｜' + l.locationName; net[k] = (net[k] || 0) - l.delta; };
+  list.forEach(l => { if (!l.qtyEditable) return; add(l);
+    if (l.ref === '調撥') { const pr = A.d.stockLog.find(x => x.row !== l.row && x.ref === '調撥' && x.productId === l.productId && x.time === l.time && x.delta === -l.delta && x.status !== '作廢'); if (pr && !list.includes(pr)) add(pr); } });
+  Object.keys(net).forEach(k => { if (!net[k]) delete net[k]; });
+  let mode = 'record';
+  const m = modal({ title: `刪除 ${list.length} 筆庫存異動`, body: `<div class="scroll" style="max-height:220px;overflow:auto;border:1px solid var(--line)"><table class="t"><tbody>
+      ${list.map(l => `<tr><td class="n faint" style="white-space:nowrap">${fmtDT(l.time)}</td><td>${esc(l.productName)}<br><span class="faint" style="font-size:13px">${esc(l.locationName)} · ${esc(l.reason)}</span></td><td class="r n" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="lbl lab" style="margin-top:18px">刪除方式</div>
+      <label class="opt"><input type="radio" name="dm" value="record" checked><span><b>只刪除紀錄</b><small>庫存數字不變。適合清掉測試、重複或打錯的紀錄。</small></span></label>
+      <label class="opt ${canRestore ? '' : 'off'}"><input type="radio" name="dm" value="restore" ${canRestore ? '' : 'disabled'}><span><b>刪除並退回庫存</b><small>${canRestore ? `把這些數量從目前庫存扣回：${Object.entries(net).map(([k, v]) => `${esc(k)} ${v > 0 ? '+' : ''}${v}`).join('、')}。會另外留一筆「刪除退回」紀錄。${trN ? '調撥會連同另一個倉儲一起退回。' : ''}` : '選到的紀錄裡有銷售、贈品或送禮，數量要到原本的訂單或紀錄修改，所以只能選「只刪除紀錄」。'}</small></span></label>`,
+    foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn danger" id="dgo">刪除</button>' });
+  $$('[name="dm"]', m).forEach(r => r.onchange = () => { mode = r.value; });
+  $('#dgo', m).onclick = async () => {
+    if (!await confirmBox(`確定刪除 ${list.length} 筆？`, mode === 'restore' ? '紀錄會刪除，數量會退回目前庫存。刪除後無法復原。' : '只刪除紀錄，目前庫存數字不會改變。刪除後無法復原。', '確定刪除', true)) return;
+    try { const r = await act(() => api('apiDeleteStockLogs', list.map(l => l.row), { restore: mode === 'restore' }), ''); toast(`已刪除 ${r.deleted} 筆${r.pairs ? `（含調撥另一半 ${r.pairs} 筆）` : ''}`); m.close(); } catch (e) {}
+  };
+}
 /* ---- 庫存異動編輯（後台「庫存與倉儲」） ---- */
 function stockLogDialog(l) {
   const ed = l.qtyEditable, isTr = l.ref === '調撥';
@@ -3874,8 +3937,10 @@ function vStock() {
       <td class="r n" style="color:${tot < 0 ? 'var(--red)' : tot <= sf ? 'var(--amb)' : 'inherit'};font-weight:500">${fmtN(tot)}</td><td class="r n faint msafe">${fmtN(sf)}</td></tr>`; }).join('') || `<tr><td colspan="${d.locations.length + 3}" class="faint" style="text-align:center;padding:40px">請先新增品項</td></tr>`}
     </tbody></table></div></div>
     <div class="cols">
-      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3><div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:620px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th><th></th></tr></thead><tbody>
-        ${d.stockLog.map(l => `<tr class="${l.status === '作廢' ? 'void' : ''}"><td class="n faint mtl" style="white-space:nowrap">${fmtDT(l.time)}</td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}${l.origDelta !== null ? `<br><span class="lab" style="color:var(--ink3)">原 ${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span>` : ''}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${esc(l.reason)}${l.status === '作廢' ? ' <span class="tag">已作廢</span>' : ''}${l.editedBy ? `<br><span class="tag" title="${esc(l.editedBy)} ${fmtDT(l.editedAt)}">已修改 ${md(dKey(l.editedAt))}</span>` : ''}</td><td class="r mact"><button class="btn sm ghost" data-sle="${esc(l.row)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint">尚無紀錄</td></tr>'}
+      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3>
+        <div class="slbar"><label class="ck"><input type="checkbox" id="ckAll"> 全選</label><span class="lab" id="slsel">勾選要刪除的紀錄</span><span class="sp"></span><button class="btn sm danger" id="sldel" disabled>刪除已選</button></div>
+        <div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:620px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th><th></th></tr></thead><tbody>
+        ${d.stockLog.map(l => `<tr class="${l.status === '作廢' ? 'void' : ''}"><td class="n faint mtl" style="white-space:nowrap"><label class="ck">${slSelectable(l) ? `<input type="checkbox" data-ck="${esc(l.row)}">` : '<input type="checkbox" disabled title="抽獎贈品／公關贈送請到「活動配合」作廢後再刪除">'} ${fmtDT(l.time)}</label></td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}${l.origDelta !== null ? `<br><span class="lab" style="color:var(--ink3)">原 ${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span>` : ''}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${esc(l.reason)}${l.status === '作廢' ? ' <span class="tag">已作廢</span>' : ''}${l.editedBy ? `<br><span class="tag" title="${esc(l.editedBy)} ${fmtDT(l.editedAt)}">已修改 ${md(dKey(l.editedAt))}</span>` : ''}</td><td class="r mact"><button class="btn sm ghost" data-sle="${esc(l.row)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint">尚無紀錄</td></tr>'}
       </tbody></table></div>${d.stockLog.length > 20 ? `<button class="btn line sm mmore" id="slMore" type="button">顯示全部 ${d.stockLog.length} 筆</button>` : ''}</div>
       <div class="box"><h3>倉儲位置<span class="sp"></span><button class="btn sm pri" id="addL">＋ 新增</button></h3>
         ${d.locations.map(l => `<div class="linkrow"><span style="flex:1">${esc(l.name)}${l.id === d.settings.defaultLocationId ? ' <span class="tag ac">預設</span>' : ''}<br><span class="faint" style="font-size:13px">${esc(l.note) || '—'}</span></span><span class="n faint">${fmtN(locTot(l))}</span><button class="btn sm line" data-el="${esc(l.id)}">編輯</button></div>`).join('')}
@@ -3884,6 +3949,11 @@ function vStock() {
   $$('.cell').forEach(b => b.onclick = () => stockDialog(b.dataset.p, b.dataset.l));
   const sm = $('#slMore'); if (sm) sm.onclick = () => { $('.slog').classList.add('all'); sm.remove(); };
   $$('[data-sle]').forEach(b => b.onclick = () => stockLogDialog(d.stockLog.find(l => l.row === b.dataset.sle)));
+  const cks = $$('[data-ck]'), ckAll = $('#ckAll'), slDel = $('#sldel');
+  const sync = () => { const n = cks.filter(c => c.checked).length; slDel.disabled = !n; slDel.textContent = n ? `刪除已選（${n}）` : '刪除已選'; $('#slsel').textContent = n ? `已選 ${n} 筆` : '勾選要刪除的紀錄'; ckAll.checked = n && n === cks.length; ckAll.indeterminate = n > 0 && n < cks.length; };
+  cks.forEach(c => c.onchange = sync);
+  ckAll.onchange = () => { cks.forEach(c => c.checked = ckAll.checked); if (ckAll.checked) { const sl = $('.slog'); if (sl) sl.classList.add('all'); const mo = $('#slMore'); if (mo) mo.remove(); } sync(); };
+  slDel.onclick = () => deleteLogsDialog(d.stockLog.filter(l => cks.some(c => c.checked && c.dataset.ck === l.row)));
   $('#addL').onclick = () => locationEditor();
   $$('[data-el]').forEach(b => b.onclick = () => locationEditor(d.locations.find(l => l.id === b.dataset.el)));
 }
