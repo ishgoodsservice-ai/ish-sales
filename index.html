@@ -45,8 +45,8 @@ const SHEETS = {
                heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細','Email','統一編號','公司抬頭'] },
   items:     { name: '訂單明細', cols: ['time','orderId','productId','productName','kind','qty','listPrice','amount','sessionId','staffName','locationId','status'],
                heads: ['時間','訂單編號','品項ID','品項','類型','數量','原價','實收金額','場次ID','銷售人員','出貨位置ID','狀態'] },
-  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value'],
-               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值'] },
+  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent'],
+               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值','原數量','修改者','修改時間','回覆','急件'] },
   payments:  { name: '綠界付款', cols: ['time','tradeNo','orderId','amount','status','rtnCode','rtnMsg','ecpayTradeNo','paymentType','paymentDate','simulate'],
                heads: ['建立時間','綠界訂單編號','訂單編號','金額','狀態','RtnCode','RtnMsg','綠界交易編號','付款方式','付款時間','模擬付款'] },
   coupons:   { name: '活動折扣券', cols: ['id','name','amount','maxPerOrder','active','note','sort','createdAt'], heads: ['ID','名稱','面額','每筆上限（0＝不限）','啟用','說明','排序','建立時間'] },
@@ -221,7 +221,7 @@ function apiStockInfo(sid) {
   staff_(sid);
   return {
     stock: stockMap_(),
-    log: read_('stockLog').slice(-40).reverse().map(function (l) {
+    log: realLog_().slice(-40).reverse().map(function (l) {
       return { time: ms_(l.time), productId: String(l.productId), productName: String(l.productName), locationId: String(l.locationId), locationName: String(l.locationName),
                delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason) };
     }),
@@ -485,10 +485,7 @@ function apiMaterialData(sid, id) {
 /** 匯出報告用：完整庫存異動紀錄 */
 function apiExportLog() {
   admin_();
-  return read_('stockLog').map(function (l) {
-    return { time: ms_(l.time), productId: String(l.productId || ''), productName: String(l.productName), locationName: String(l.locationName),
-             delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason), ref: String(l.ref || ''), status: String(l.status || '') };
-  });
+  return realLog_().map(logOut_);
 }
 function apiAdminData() {
   const me = admin_();
@@ -513,10 +510,8 @@ function apiAdminData() {
     owner: ownerEmail_(),
     orders: orders,
     items: read_('items').map(itemOut_),
-    stockLog: read_('stockLog').slice(-300).reverse().map(function (l) {
-      return { time: ms_(l.time), productName: String(l.productName), locationName: String(l.locationName),
-               delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason) };
-    }),
+    stockLog: realLog_().slice(-300).reverse().map(logOut_),
+    feedback: fbRows_().map(feedbackOut_).reverse(),
     materials: listMaterials_(),
     qrs: qrsOut_(),
     ecpay: ecpayCfg_(),
@@ -1228,6 +1223,97 @@ function apiVoidPr(ref) {
   try { voidPr_(ref, me); return true; } finally { lock.releaseLock(); }
 }
 
+/* ============================================================
+ * 庫存異動編輯（後台）與意見回饋
+ * 意見回饋存在庫存異動集合（kind = fb），沿用銷售端已有的寫入權限；所有庫存相關的讀取都用 realLog_() 排除。
+ * ============================================================ */
+function realLog_() { return read_('stockLog').filter(function (l) { return l.kind !== 'fb'; }); }
+/** 後台、手動調整的紀錄才能改數量；銷售、贈品、送禮的數量要回到原本的紀錄修改 */
+function logEditable_(l) { return (l.ref === '後台' || l.ref === '調撥') && !l.kind && l.status !== '作廢'; }
+function logOut_(l) {
+  return { row: String(l._row), time: ms_(l.time), productId: String(l.productId || ''), productName: String(l.productName), locationId: String(l.locationId || ''), locationName: String(l.locationName),
+           delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason), ref: String(l.ref || ''), kind: String(l.kind || ''), status: String(l.status || ''),
+           origDelta: l.origDelta === '' || l.origDelta == null ? null : num_(l.origDelta), editedBy: String(l.editedBy || ''), editedAt: ms_(l.editedAt), qtyEditable: logEditable_(l) };
+}
+function transferPair_(all, l) {
+  return all.filter(function (r) {
+    return r._row !== l._row && r.ref === '調撥' && String(r.productId) === String(l.productId) && ms_(r.time) === ms_(l.time) && num_(r.delta) === -num_(l.delta) && r.status !== '作廢';
+  })[0];
+}
+function apiEditStockLog(row, e) {
+  const me = admin_();
+  e = e || {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const all = realLog_(), l = all.filter(function (r) { return String(r._row) === String(row); })[0];
+    if (!l) throw new Error('找不到這筆庫存異動');
+    const touched = [l];
+    if (e.reason !== undefined) l.reason = String(e.reason).trim().slice(0, 120);
+    const qtyChange = e.void || (e.delta !== undefined && Math.round(Number(e.delta)) !== num_(l.delta));
+    if (qtyChange) {
+      if (!logEditable_(l)) throw new Error(l.status === '作廢' ? '這筆已作廢' : '這筆是銷售／贈品／送禮的紀錄，數量請到原本的訂單或紀錄修改');
+      const nd = e.void ? 0 : Math.round(Number(e.delta));
+      if (isNaN(nd)) throw new Error('數量不正確');
+      let pair = null;
+      if (l.ref === '調撥') {
+        pair = transferPair_(all, l);
+        if (!pair) throw new Error('找不到這筆調撥的另一半，請用新的調撥修正');
+        if (nd !== 0 && Math.sign(nd) !== Math.sign(num_(l.delta))) throw new Error(num_(l.delta) < 0 ? '調撥出的數量要是負數' : '調撥入的數量要是正數');
+        touched.push(pair);
+      }
+      const stock = read_('stock');
+      [[l, nd], pair ? [pair, -nd] : null].filter(Boolean).forEach(function (x) {
+        const r = x[0], diff = x[1] - num_(r.delta);
+        if (!diff && !e.void) return;
+        const s = stock.filter(function (y) { return String(y.productId) === String(r.productId) && String(y.locationId) === String(r.locationId); })[0];
+        if (s) { s.qty = num_(s.qty) + diff; s.updatedAt = new Date(); update_('stock', s); }
+        else append_('stock', [{ productId: r.productId, locationId: r.locationId, qty: diff, updatedAt: new Date() }]);
+        if (r.origDelta === '' || r.origDelta == null) r.origDelta = num_(r.delta);
+        r.delta = x[1]; r.balance = num_(r.balance) + diff;
+        if (e.void) r.status = '作廢';
+      });
+    }
+    touched.forEach(function (r) { r.editedBy = me; r.editedAt = new Date(); update_('stockLog', r); });
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
+/* ---- 意見回饋 ---- */
+const FBCATS_ = ['系統問題', '商品／庫存', '客人反應', '建議', '其他'];
+function feedbackOut_(l) {
+  return { row: String(l._row), ref: String(l.ref), time: ms_(l.time), staffId: String(l.staffId), staffName: String(l.staffName), category: String(l.promoName || '其他'),
+           content: String(l.note || ''), urgent: isTrue_(l.urgent), status: String(l.status || '新回饋'), reply: String(l.reply || ''),
+           handledBy: String(l.editedBy || ''), handledAt: ms_(l.editedAt) };
+}
+function fbRows_() { return read_('stockLog').filter(function (l) { return l.kind === 'fb'; }); }
+function apiSendFeedback(sid, f) {
+  const acc = staff_(sid);
+  f = f || {};
+  const content = String(f.content || '').trim().slice(0, 1000);
+  if (content.length < 2) throw new Error('請寫下要回饋的內容');
+  const cat = FBCATS_.indexOf(String(f.category)) >= 0 ? String(f.category) : '其他';
+  const now = new Date(), ref = 'FB-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
+  append_('stockLog', [{ time: now, productId: '', productName: '', locationId: '', locationName: '', delta: 0, balance: '', reason: '', ref: ref,
+    kind: 'fb', promoName: cat, staffId: acc.id, staffName: acc.name, note: content, urgent: !!f.urgent, status: '新回饋' }]);
+  return { ref: ref };
+}
+function apiMyFeedback(sid) {
+  const acc = staff_(sid);
+  return fbRows_().filter(function (l) { return String(l.staffId) === acc.id; }).map(feedbackOut_).reverse().slice(0, 30);
+}
+function apiFeedbackList() { admin_(); return fbRows_().map(feedbackOut_).reverse(); }
+function apiHandleFeedback(row, h) {
+  const me = admin_();
+  h = h || {};
+  const l = fbRows_().filter(function (r) { return String(r._row) === String(row); })[0];
+  if (!l) throw new Error('找不到這則回饋');
+  if (h.status !== undefined) { if (['新回饋', '處理中', '已解決'].indexOf(h.status) < 0) throw new Error('狀態不正確'); l.status = h.status; }
+  if (h.reply !== undefined) l.reply = String(h.reply).trim().slice(0, 500);
+  l.editedBy = me; l.editedAt = new Date();
+  update_('stockLog', l);
+  return true;
+}
+
 function summary_(acc) {
   const t = today_(), st = settings_(), sessions = sessionsOut_();
   const okIds = {}; read_('orders').forEach(function (o) { if (counted_(o)) okIds[String(o.orderId)] = true; });
@@ -1715,6 +1801,24 @@ html.mlock{overflow:hidden}
 .cf>span{display:block;font-size:12px;color:var(--ink2);margin-bottom:5px;letter-spacing:.02em}
 .cf>span b{color:var(--red);font-weight:500;margin-left:3px}
 .cf>span em{font-style:normal;color:var(--ink3);margin-left:6px}
+.fbi{padding:14px 0;border-bottom:1px solid var(--line)}
+.fbi .hd,.fbrow .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fbi p,.fbrow .ct{margin:8px 0 0;white-space:pre-line;line-height:1.55}
+.rep{margin-top:10px;padding:10px 12px;border-left:2px solid var(--ac);background:var(--soft)}
+.rep p{margin:4px 0 0;white-space:pre-line}
+.rep .lab{text-transform:none}
+.fbsum{display:grid;grid-template-columns:repeat(3,auto) 1fr 1fr;gap:10px 28px;margin-top:14px;align-items:end}
+.fbsum b{display:block;font-size:26px;font-weight:400;line-height:1.2}
+.fbsum .w span:last-child{display:block;margin-top:4px}
+.fbsum .w b{display:inline;font-size:inherit;font-weight:500}
+.fbrow{padding:16px 0;border-top:1px solid var(--line)}
+.fbrow.done{opacity:.6}
+.nav .nb{display:inline-block;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--amb);color:#fff;font-size:11px;line-height:18px;text-align:center;vertical-align:middle}
+.hamb.has{position:relative}
+.hamb.has::after{content:'';position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--amb)}
+.slog tr.void td{opacity:.45}
+.slog .ed{cursor:pointer}
+@media (max-width:760px){.fbsum{grid-template-columns:repeat(3,1fr)}.fbsum .w{grid-column:1/-1}}
 .claimal{margin:0 0 22px;border:1px solid var(--amb);background:rgba(240,166,70,.08)}
 .claimal .ca{display:flex;align-items:center;gap:14px;padding:14px 18px;flex-wrap:wrap}
 .claimal .ca+.ca{border-top:1px solid rgba(240,166,70,.45)}
@@ -2403,6 +2507,125 @@ function renderCartBar() {
 };
 
 /** 結帳畫面（新增與修改共用） */
+/* ---- 意見回饋（銷售端「我」） ---- */
+const FB_CATS = ['系統問題', '商品／庫存', '客人反應', '建議', '其他'];
+const FBTAG = { '新回饋': 'amb', '處理中': 'ac', '已解決': 'ok' };
+function myFeedbackHTML(list) {
+  if (list === null) return '<div class="spin" style="margin:20px auto"></div>';
+  if (!list.length) return '<p class="faint" style="margin:6px 0 0">還沒有回饋紀錄。</p>';
+  return list.slice(0, 10).map(x => `<div class="fbi"><div class="hd"><span class="lab n">${md(dKey(x.time))} ${fmtT(x.time)}</span><span class="lab">${esc(x.category)}</span>${x.urgent ? '<span class="tag red">急</span>' : ''}<span class="sp"></span><span class="tag ${FBTAG[x.status] || ''}">${esc(x.status === '新回饋' ? '已送出' : x.status)}</span></div>
+    <p>${esc(x.content)}</p>${x.reply ? `<div class="rep"><span class="lab">管理者回覆${x.handledBy ? '' : ''}</span><p>${esc(x.reply)}</p></div>` : ''}</div>`).join('');
+}
+function feedbackSheet(onDone) {
+  const f = { category: FB_CATS[0], content: '', urgent: false };
+  const m = modal({ title: '意見回饋', body: `<p class="note" style="margin-top:0">現場遇到的問題、客人的反應或改進建議都可以寫，管理者會在後台即時收到。</p>
+      <div class="lbl lab">類型</div><div class="chips" id="fbc">${FB_CATS.map(c => `<button class="chip ${c === f.category ? 'on' : ''}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="lbl lab">內容</div><textarea class="inp" id="fbt" rows="6" maxlength="1000" placeholder="例：霧面款在展場倉儲數字對不上，實際只剩 3 隻"></textarea>
+      <div class="togrow" style="margin-top:14px;border-top:1px solid var(--line)"><div>急件<small>需要管理者馬上處理時開啟</small></div><button class="sw" id="fbu" type="button"></button></div>`,
+    foot: '<button class="btn pri lg" id="fbgo" disabled>送出回饋</button>' });
+  const go = $('#fbgo', m), ta = $('#fbt', m);
+  $$('#fbc .chip', m).forEach(b => b.onclick = () => { f.category = b.dataset.v; $$('#fbc .chip', m).forEach(x => x.classList.toggle('on', x === b)); });
+  ta.oninput = () => { f.content = ta.value; go.disabled = f.content.trim().length < 2; };
+  const sw = $('#fbu', m); sw.onclick = () => { f.urgent = !f.urgent; sw.classList.toggle('on', f.urgent); };
+  go.onclick = async () => {
+    go.disabled = true;
+    try { await api('apiSendFeedback', M.sid, f); toast('已送出，謝謝你的回饋'); m.close(); if (onDone) onDone(); }
+    catch (e) { go.disabled = false; if (!e.handled) toast(isNetErr(e) ? '網路不穩，沒有送出，請稍後再試' : e.message, 'err'); }
+  };
+  setTimeout(() => ta.focus(), 250);
+}
+
+/* ---- 意見回饋（後台「人員與權限」） ---- */
+const fbNewCount = d => (d.feedback || []).filter(x => x.status === '新回饋').length;
+function fbCheckNew(list) {
+  const latest = Math.max(0, ...list.map(x => x.time));
+  if (A.fbSeen === undefined) { A.fbSeen = latest; return; }
+  const fresh = list.filter(x => x.time > A.fbSeen);
+  A.fbSeen = Math.max(A.fbSeen, latest);
+  if (!fresh.length) return;
+  const x = fresh[0];
+  toast(`收到${fresh.length > 1 ? ' ' + fresh.length + ' 則' : ''}新回饋：${x.staffName}${x.urgent ? '（急件）' : ''}「${x.content.slice(0, 18)}${x.content.length > 18 ? '…' : ''}」`, x.urgent ? 'err' : '');
+}
+function updateNavBadges() {
+  if (!A.d) return;
+  const n = fbNewCount(A.d), b = $('.nav[data-v="people"]');
+  if (b) { const old = $('.nb', b); if (old) old.remove(); if (n) b.insertAdjacentHTML('beforeend', `<span class="nb">${n}</span>`); }
+  const h = $('#hamb'); if (h) h.classList.toggle('has', !!n || !!$('.nav .dot'));
+}
+function feedbackBoxHTML(d) {
+  const all = d.feedback || [], f = A.fbf || (A.fbf = { st: 'open', cat: '' });
+  const cnt = s => all.filter(x => x.status === s).length;
+  const byCat = {}, byStaff = {}; all.filter(x => x.status !== '已解決').forEach(x => { byCat[x.category] = (byCat[x.category] || 0) + 1; byStaff[x.staffName] = (byStaff[x.staffName] || 0) + 1; });
+  const list = all.filter(x => (f.st === 'open' ? x.status !== '已解決' : f.st === 'done' ? x.status === '已解決' : true) && (!f.cat || x.category === f.cat))
+    .sort((a, b) => (f.st === 'open' ? (b.urgent - a.urgent) || ((a.status === '新回饋' ? 0 : 1) - (b.status === '新回饋' ? 0 : 1)) : 0) || b.time - a.time);
+  return `<div class="box" id="fbbox"><h3>意見回饋<span class="sp"></span><span class="lab">銷售人員從手機「我」送出，即時更新</span></h3>
+    <div class="fbsum">
+      <div><span class="lab">新回饋</span><b class="n" style="${cnt('新回饋') ? 'color:var(--amb)' : ''}">${fmtN(cnt('新回饋'))}</b></div>
+      <div><span class="lab">處理中</span><b class="n">${fmtN(cnt('處理中'))}</b></div>
+      <div><span class="lab">已解決</span><b class="n">${fmtN(cnt('已解決'))}</b></div>
+      <div class="w"><span class="lab">未解決・依類型</span><span>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} <b class="n">${v}</b>`).join('　') || '<span class="faint">—</span>'}</span></div>
+      <div class="w"><span class="lab">未解決・依人員</span><span>${Object.entries(byStaff).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} <b class="n">${v}</b>`).join('　') || '<span class="faint">—</span>'}</span></div>
+    </div>
+    <div class="row" style="flex-wrap:wrap;margin:18px 0 6px">
+      <div class="seg" id="fbst">${[['open', '未解決'], ['done', '已解決'], ['all', '全部']].map(([k, t]) => `<button data-v="${k}" class="${f.st === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <select class="inp" id="fbcat" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部類型</option>${FB_CATS.map(c => `<option ${c === f.cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    </div>
+    ${list.length ? list.slice(0, 200).map(x => `<div class="fbrow ${x.status === '已解決' ? 'done' : ''}">
+      <div class="meta"><span class="n">${fmtDT(x.time)}</span><b>${esc(x.staffName)}</b><span class="tag">${esc(x.category)}</span>${x.urgent ? '<span class="tag red">急件</span>' : ''}<span class="sp"></span><span class="tag ${FBTAG[x.status] || ''}">${esc(x.status)}</span></div>
+      <p class="ct">${esc(x.content)}</p>
+      ${x.reply ? `<div class="rep"><span class="lab">回覆 · ${esc(x.handledBy)} ${x.handledAt ? fmtDT(x.handledAt) : ''}</span><p>${esc(x.reply)}</p></div>` : x.handledBy ? `<p class="lab" style="margin:6px 0 0">${esc(x.handledBy)} ${fmtDT(x.handledAt)} 標記為${esc(x.status)}</p>` : ''}
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+        ${x.status !== '處理中' && x.status !== '已解決' ? `<button class="btn sm line" data-fbs="${esc(x.row)}" data-v="處理中">處理中</button>` : ''}
+        ${x.status !== '已解決' ? `<button class="btn sm pri" data-fbs="${esc(x.row)}" data-v="已解決">已解決</button>` : `<button class="btn sm ghost" data-fbs="${esc(x.row)}" data-v="處理中">重新打開</button>`}
+        <button class="btn sm line" data-fbr="${esc(x.row)}">${x.reply ? '修改回覆' : '回覆'}</button>
+      </div></div>`).join('') : `<p class="muted" style="margin-top:14px">${all.length ? '沒有符合的回饋。' : '還沒有回饋。銷售人員可以在手機「我」→「意見回饋」送出。'}</p>`}
+  </div>`;
+}
+function bindFeedback(d) {
+  $$('#fbst button').forEach(b => b.onclick = () => { A.fbf.st = b.dataset.v; vPeople(); });
+  const sel = $('#fbcat'); if (sel) sel.onchange = () => { A.fbf.cat = sel.value; vPeople(); };
+  $$('[data-fbs]').forEach(b => b.onclick = () => act(() => api('apiHandleFeedback', b.dataset.fbs, { status: b.dataset.v }), '已標記為' + b.dataset.v));
+  $$('[data-fbr]').forEach(b => b.onclick = () => {
+    const x = d.feedback.find(r => r.row === b.dataset.fbr);
+    const m = modal({ title: `回覆 ${x.staffName}`, body: `<div class="rep" style="margin-top:0"><span class="lab">${esc(x.category)} · ${fmtDT(x.time)}</span><p>${esc(x.content)}</p></div>
+        <label class="field" style="margin-top:16px"><span>回覆（銷售人員會在手機「我」看到）</span><textarea class="inp" id="fbrt" rows="4" maxlength="500">${esc(x.reply)}</textarea></label>
+        <div class="lbl lab">狀態</div><div class="seg" id="fbrs">${['新回饋', '處理中', '已解決'].map(s => `<button type="button" data-v="${s}" class="${(x.status === '新回饋' ? '處理中' : x.status) === s ? 'on' : ''}">${s}</button>`).join('')}</div>`,
+      foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存回覆</button>' });
+    $$('#fbrs button', m).forEach(y => y.onclick = () => $$('#fbrs button', m).forEach(z => z.classList.toggle('on', z === y)));
+    $('#ok', m).onclick = async () => { try { await act(() => api('apiHandleFeedback', x.row, { reply: $('#fbrt', m).value, status: $('#fbrs .on', m).dataset.v }), '已儲存回覆'); m.close(); } catch (e) {} };
+  });
+}
+
+/* ---- 庫存異動編輯（後台「庫存與倉儲」） ---- */
+function stockLogDialog(l) {
+  const ed = l.qtyEditable, isTr = l.ref === '調撥';
+  const m = modal({ title: '編輯庫存異動', body: `<div class="spec"><span>時間</span><span class="n">${fmtDT(l.time)}</span></div>
+      <div class="spec"><span>品項</span><span>${esc(l.productName)}</span></div><div class="spec"><span>位置</span><span>${esc(l.locationName)}</span></div>
+      ${l.origDelta !== null ? `<div class="spec"><span>原本的變動</span><span class="n">${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span></div>` : ''}
+      ${ed ? `<label class="field" style="margin-top:16px"><span>變動數量（正數＝入庫，負數＝出庫）${isTr ? '；調撥會同時修改另一個倉儲' : ''}</span><input class="inp n" id="sld" type="number" value="${l.delta}"></label>`
+        : `<div class="spec"><span>變動</span><span class="n">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}</span></div><p class="note">${l.status === '作廢' ? '這筆已作廢，只能修改原因。' : '這筆來自銷售、贈品或送禮，數量請到原本的訂單或紀錄修改（作廢後會自動退回庫存）；這裡只能修改原因。'}</p>`}
+      <label class="field" style="margin-top:16px"><span>原因／備註</span><input class="inp" id="slr" maxlength="120" value="${esc(l.reason)}"></label>
+      ${ed ? '<p class="note">修改數量會直接調整目前庫存（例如 −2 改成 −3，庫存再少 1），這筆會標示「已修改」並保留原本的數字。</p>' : ''}`,
+    foot: `${ed ? '<button class="btn danger" id="slv">作廢這筆</button>' : ''}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
+  $('#ok', m).onclick = async () => {
+    const e = { reason: $('#slr', m).value };
+    if (ed) {
+      const v = $('#sld', m).value.trim(), nd = Math.round(Number(v));
+      if (v === '' || isNaN(nd)) return toast('請輸入數量', 'err');
+      if (nd !== l.delta) {
+        const diff = nd - l.delta;
+        if (!await confirmBox('修改數量？', `${l.productName}（${l.locationName}）的這筆異動從 ${l.delta > 0 ? '+' : ''}${l.delta} 改成 ${nd > 0 ? '+' : ''}${nd}，目前庫存會${diff > 0 ? '增加' : '減少'} ${Math.abs(diff)}。${isTr ? '\n調撥的另一個倉儲也會一起調整。' : ''}`, '確認修改')) return;
+        e.delta = nd;
+      }
+    }
+    try { await act(() => api('apiEditStockLog', l.row, e), '已儲存'); m.close(); } catch (err) {}
+  };
+  const v = $('#slv', m); if (v) v.onclick = async () => {
+    if (!await confirmBox('作廢這筆庫存異動？', `會把 ${l.delta > 0 ? '+' : ''}${l.delta} 退回，目前庫存${l.delta > 0 ? '減少' : '增加'} ${Math.abs(l.delta)}。${isTr ? '\n調撥的另一個倉儲也會一起退回。' : ''}紀錄會保留並標示為作廢。`, '作廢', true)) return;
+    try { await act(() => api('apiEditStockLog', l.row, { void: true, reason: $('#slr', m).value }), '已作廢並調整庫存'); m.close(); } catch (err) {}
+  };
+}
+
 /* ---- 公關贈送（店家送出）：首頁入口＋登記視窗 ---- */
 function prCardHTML() {
   const st = M.data.settings; if (!st.prEnabled) return '';
@@ -2970,8 +3193,13 @@ async function exportExcel(range) {
   let log = []; try { log = await api('apiExportLog'); } catch (e) { log = d.stockLog; }
   log = log.filter(l => l.time >= a && l.time < b).sort((x, y) => x.time - y.time);
   sheets.push({ name: '庫存異動', freeze: 1, autoFilter: true, rows: [
-    H(['時間', '品項', '位置', '變動', '結存', '原因', '相關訂單']),
-    ...log.map(l => [dt(l.time), l.productName, l.locationName, N(l.delta), N(l.balance), l.reason, l.ref || '']),
+    H(['時間', '品項', '位置', '變動', '結存', '原因', '相關訂單', '狀態', '原本的變動', '修改者', '修改時間']),
+    ...log.map(l => [dt(l.time), l.productName, l.locationName, N(l.delta), N(l.balance), l.reason, l.ref || '', l.status || '', l.origDelta == null ? '' : N(l.origDelta), l.editedBy || '', dt(l.editedAt)]),
+  ] });
+  const fbs = (d.feedback || []).filter(x => x.time >= a && x.time < b).sort((x, y) => x.time - y.time);
+  if (fbs.length) sheets.push({ name: '意見回饋', freeze: 1, autoFilter: true, rows: [
+    H(['時間', '銷售人員', '類型', '急件', '內容', '狀態', '回覆', '處理者', '處理時間']),
+    ...fbs.map(x => [dt(x.time), x.staffName, x.category, x.urgent ? '是' : '', x.content, x.status, x.reply || '', x.handledBy || '', dt(x.handledAt)]),
   ] });
   const bytes = XL.build(sheets);
   const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -3177,6 +3405,8 @@ async function renderMe() {
     </div>
     <div class="sec"><h2>我的訂單</h2><span class="lab">${st.staffEdit ? '可修改／刪除' : '僅供查看'}</span></div>
     <div class="pad" id="myo"><div class="spin" style="margin:30px auto"></div></div>
+    <div class="sec"><h2>意見回饋</h2><span class="lab">管理者會即時收到</span></div>
+    <div class="pad"><button class="btn pri lg" id="fbnew">回報問題／提供建議</button><div id="myfb">${myFeedbackHTML(M.myFb || null)}</div></div>
     <div class="pad" style="margin-top:30px">
       <button class="btn line lg" id="sw">切換人員</button>
       <p class="note">這支手機已綁定「${esc(u.name)}」，重新整理或關掉網頁都不會登出。把網頁「加入主畫面」最方便。按「切換人員」會解除綁定。</p></div>`;
@@ -3185,6 +3415,9 @@ async function renderMe() {
     if (k === 'sessSel') store.set('sess', { date: M.data.summary.date, v: M.sessSel }); else store.set(k, M[k]);
     $$('.chip', g).forEach(x => x.classList.toggle('on', x === b));
   }));
+  const loadFb = async () => { try { M.myFb = await api('apiMyFeedback', M.sid); } catch (e) { M.myFb = M.myFb || []; } const el = $('#myfb'); if (el) el.innerHTML = myFeedbackHTML(M.myFb); };
+  $('#fbnew').onclick = () => feedbackSheet(loadFb);
+  loadFb();
   $('#sw').onclick = async () => {
     if (!await confirmBox('切換人員？', `這支手機會解除與「${u.name}」的綁定${M.cart.length ? '，購物清單也會被清空' : ''}。`, '解除並切換')) return;
     try { await api('apiReleaseMe', M.sid); } catch (e) { if (e.handled) return; toast(e.message, 'err'); return; }
@@ -3328,11 +3561,14 @@ function onRemoteChange() {
     if (M.tab === 'stock' || M.tab === 'me') renderSell();
   } else if (A.d && ['dash', 'orders', 'stock', 'people', 'event', 'promo'].includes(A.view)) {
     loadAdmin().catch(() => {});
+  } else if (A.d) {
+    api('apiFeedbackList').then(list => { A.d.feedback = list; fbCheckNew(list); updateNavBadges(); }).catch(() => {});
   }
 }
 async function loadAdmin() {
   if (!A.d) centerScreen('<div class="spin"></div>');
   A.d = await api('apiAdminData');
+  fbCheckNew(A.d.feedback || []);
   setAccent(A.d.settings.accent);
   store.set('lastSettings', { appName: A.d.settings.appName, logo: A.d.settings.logo, accent: A.d.settings.accent });
   renderAdmin();
@@ -3348,7 +3584,7 @@ function renderAdmin() {
       <span class="mcur">${esc((VIEWS.find(v => v[0] === A.view) || VIEWS[0])[1])}</span>
       <button class="hamb" id="hamb" type="button" aria-label="開啟選單" aria-expanded="false" aria-controls="mnav"><span></span><span></span><span></span></button>
       <nav class="mnav" id="mnav">
-      ${(cs => VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}${k === 'promo' && (cs.unAmt || cs.pendingAmt) ? '<span class="dot" title="有折扣券待請款或待入帳"></span>' : ''}</button>`).join(''))(claimState(d))}
+      ${(cs => VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}${k === 'promo' && (cs.unAmt || cs.pendingAmt) ? '<span class="dot" title="有折扣券待請款或待入帳"></span>' : ''}${k === 'people' && fbNewCount(d) ? `<span class="nb" title="新回饋">${fbNewCount(d)}</span>` : ''}</button>`).join(''))(claimState(d))}
       <div class="me"><span class="lab">Google 帳號</span><br>${esc(d.me.email)}${REMOTE ? '<br><button class="btn sm line" id="logout" style="margin-top:10px">登出</button>' : ''}</div>
       </nav>
     </aside><main class="a-main" id="am"></main></div>`;
@@ -3630,7 +3866,7 @@ function bundleEditor(b) {
 function vStock() {
   const d = A.d, low = Number(d.settings.lowStock) || 0;
   const locTot = l => d.products.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0);
-  $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '點數字可以入庫、盤點或調撥。銷售時會從銷售人員選的倉儲自動扣除。')
+  $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '點數字可以入庫、盤點或調撥。銷售時會從銷售人員選的倉儲自動扣除。異動紀錄可以按「編輯」修改原因，後台調整與調撥也能修改數量或作廢。')
     + `<div class="box"><h3>庫存<span class="sp"></span><span class="lab">品項 × 倉儲</span></h3><div class="scroll"><table class="t smat"><thead><tr><th>品項</th>${d.locations.map(l => `<th class="r">${esc(l.name)}</th>`).join('')}<th class="r">合計</th><th class="r msafe">安全庫存</th></tr></thead><tbody>
     ${d.products.map(p => { const sf = p.safety === '' ? low : p.safety, tot = stockTotal(d.stock, p.id);
       return `<tr><td><div class="row">${thumbHTML(p)}<span class="pnm">${esc(p.name)} <span class="faint">${esc(p.spec)}</span>${p.active ? '' : ' <span class="tag">隱藏</span>'}</span></div></td>
@@ -3638,8 +3874,8 @@ function vStock() {
       <td class="r n" style="color:${tot < 0 ? 'var(--red)' : tot <= sf ? 'var(--amb)' : 'inherit'};font-weight:500">${fmtN(tot)}</td><td class="r n faint msafe">${fmtN(sf)}</td></tr>`; }).join('') || `<tr><td colspan="${d.locations.length + 3}" class="faint" style="text-align:center;padding:40px">請先新增品項</td></tr>`}
     </tbody></table></div></div>
     <div class="cols">
-      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3><div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:560px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th></tr></thead><tbody>
-        ${d.stockLog.map(l => `<tr><td class="n faint mtl" style="white-space:nowrap">${fmtDT(l.time)}</td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${esc(l.reason)}</td></tr>`).join('') || '<tr><td colspan="6" class="faint">尚無紀錄</td></tr>'}
+      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3><div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:620px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th><th></th></tr></thead><tbody>
+        ${d.stockLog.map(l => `<tr class="${l.status === '作廢' ? 'void' : ''}"><td class="n faint mtl" style="white-space:nowrap">${fmtDT(l.time)}</td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}${l.origDelta !== null ? `<br><span class="lab" style="color:var(--ink3)">原 ${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span>` : ''}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${esc(l.reason)}${l.status === '作廢' ? ' <span class="tag">已作廢</span>' : ''}${l.editedBy ? `<br><span class="tag" title="${esc(l.editedBy)} ${fmtDT(l.editedAt)}">已修改 ${md(dKey(l.editedAt))}</span>` : ''}</td><td class="r mact"><button class="btn sm ghost" data-sle="${esc(l.row)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint">尚無紀錄</td></tr>'}
       </tbody></table></div>${d.stockLog.length > 20 ? `<button class="btn line sm mmore" id="slMore" type="button">顯示全部 ${d.stockLog.length} 筆</button>` : ''}</div>
       <div class="box"><h3>倉儲位置<span class="sp"></span><button class="btn sm pri" id="addL">＋ 新增</button></h3>
         ${d.locations.map(l => `<div class="linkrow"><span style="flex:1">${esc(l.name)}${l.id === d.settings.defaultLocationId ? ' <span class="tag ac">預設</span>' : ''}<br><span class="faint" style="font-size:13px">${esc(l.note) || '—'}</span></span><span class="n faint">${fmtN(locTot(l))}</span><button class="btn sm line" data-el="${esc(l.id)}">編輯</button></div>`).join('')}
@@ -3647,6 +3883,7 @@ function vStock() {
     </div>`;
   $$('.cell').forEach(b => b.onclick = () => stockDialog(b.dataset.p, b.dataset.l));
   const sm = $('#slMore'); if (sm) sm.onclick = () => { $('.slog').classList.add('all'); sm.remove(); };
+  $$('[data-sle]').forEach(b => b.onclick = () => stockLogDialog(d.stockLog.find(l => l.row === b.dataset.sle)));
   $('#addL').onclick = () => locationEditor();
   $$('[data-el]').forEach(b => b.onclick = () => locationEditor(d.locations.find(l => l.id === b.dataset.el)));
 }
@@ -3997,7 +4234,7 @@ function perfBox(d) {
 function vPeople() {
   const d = A.d, su = siteUrl(d.settings);
   $('#am').innerHTML = head('人員與權限', '人員與權限', '銷售人員用共用連結選名字登記，每支手機綁定一個名字；後台只有下方「管理者」名單裡的 Google 帳號能進入。')
-    + perfBox(d)
+    + feedbackBoxHTML(d) + perfBox(d)
     + `<div class="box"><h3>銷售人員<span class="sp"></span><button class="btn sm pri" id="addU">＋ 新增人員</button></h3>
       <div class="sharebox">
         <div class="qr" id="shareQr"></div>
@@ -4022,6 +4259,7 @@ function vPeople() {
     </div>`;
   $$('#prg button').forEach(x => x.onclick = () => { A.prange = x.dataset.r; vPeople(); });
   $$('[data-ps]').forEach(x => x.onclick = e => { e.preventDefault(); A.view = 'orders'; A.staff = x.dataset.ps; A.range = A.prange; A.sess = '*'; A.conf = ''; store.set('aview', 'orders'); renderAdmin(); });
+  bindFeedback(d);
   $('#addU').onclick = () => staffEditor();
   $$('[data-eu]').forEach(b => b.onclick = () => staffEditor(d.staff.find(u => u.id === b.dataset.eu)));
   $$('[data-cp]').forEach(b => b.onclick = () => copy(b.dataset.cp));
