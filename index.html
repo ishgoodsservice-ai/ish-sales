@@ -3569,7 +3569,7 @@ function renderPayPage(root, info, key) {
 /* ============================================================
  * 後台：用 Google 帳號辨識，管理者名單內才能進入
  * ============================================================ */
-const A = { view: store.get('aview', 'dash'), range: 'event', prange: 'event', staff: '', sess: '*', q: '', conf: '', setf: '' };
+const A = { view: store.get('aview', 'dash'), range: 'event', prange: 'event', staff: '', sess: '*', q: '', conf: '', setf: '', prod: '' };
 const VIEWS = [['dash', '總覽'], ['orders', '訂單'], ['products', '品項與組合'], ['stock', '庫存與倉儲'], ['event', '活動與目標'], ['promo', '活動配合'], ['people', '人員與權限'], ['appset', '銷售 App'], ['materials', '簡介資料'], ['system', '系統']];
 
 /* 後台登入：Firebase「使用 Google 帳號登入」（登入狀態會記住，直到按「登出」） */
@@ -3817,24 +3817,31 @@ function vOrders() {
   const itemsBy = {}; d.items.forEach(i => (itemsBy[i.orderId] = itemsBy[i.orderId] || []).push(i));
   let list = d.orders.filter(o => o.time >= a && o.time < b && (A.range !== 'event' || d.sessions.some(s => s.id === o.sessionId))
     && (!A.staff || o.staffName === A.staff) && (A.sess === '*' || o.sessionId === A.sess) && (!A.conf || (A.conf === 'no' ? !o.confirmed && o.status !== '作廢' : o.confirmed))
-    && (!A.setf || (A.setf === 'any' ? Number(o.sets) > 0 : A.setf === 'none' ? !(Number(o.sets) > 0) : Number((o.setsMap || {})[A.setf]) > 0)));
+    && (!A.setf || (A.setf === 'any' ? Number(o.sets) > 0 : A.setf === 'none' ? !(Number(o.sets) > 0) : Number((o.setsMap || {})[A.setf]) > 0))
+    && (!A.prod || (itemsBy[o.orderId] || []).some(i => i.productId === A.prod)));
   if (q) list = list.filter(o => [o.orderId, o.staffName, o.payment, o.payStatus, o.sessionName, o.note, o.customer, o.phone, o.address, o.email, o.taxId, o.taxTitle, o.device, o.couponText, o.setsText, ...(itemsBy[o.orderId] || []).map(i => i.productName)].join(' ').toLowerCase().includes(q));
   list = list.slice().sort((x, y) => y.time - x.time);
   const ok = list.filter(counted);
   const staffs = [...new Set(d.orders.map(o => o.staffName))];
+  // 品項篩選：選項含已刪除但有訂單的品項
+  const prodOpts = (() => { const m = new Map(d.products.map(p => [p.id, pname(p)])); d.items.forEach(i => { if (!m.has(i.productId)) m.set(i.productId, i.productName + '（已刪除）'); }); return [...m]; })();
+  const pSum = A.prod ? (() => { const its = ok.flatMap(o => (itemsBy[o.orderId] || []).filter(i => i.productId === A.prod && i.status !== '作廢'));
+    const cur = its.filter(i => i.kind !== '預購'), pre = its.filter(i => i.kind === '預購'), q = a => a.reduce((x, i) => x + Number(i.qty), 0), v = a => a.reduce((x, i) => x + Number(i.amount), 0);
+    return `<div class="box promoline" style="margin:-4px 0 20px"><span class="lab" style="text-transform:none">${esc((prodOpts.find(x => x[0] === A.prod) || [, ''])[1])}</span><span>售出 <b class="n">${fmtN(q(cur))}</b> ${esc(st.unit)} · <b class="n">${money(v(cur))}</b></span>${pre.length ? `<span>預購 <b class="n">${fmtN(q(pre))}</b> ${esc(st.unit)} · <b class="n">${money(v(pre))}</b></span>` : ''}<span class="faint">只算已確認收款的訂單；金額為這個品項分攤後的金額</span></div>`; })() : '';
   $('#am').innerHTML = head('訂單', '訂單', `${fmtN(ok.length)} 筆 · 售出 ${fmtN(ok.reduce((s, o) => s + Number(o.units), 0))} ${esc(st.unit)} · 營收 ${money(ok.reduce((s, o) => s + Number(o.total), 0))}${(n => n ? ` · 組合 ${fmtN(n)} 組` : '')(ok.reduce((s, o) => s + (A.setf && A.setf !== 'any' && A.setf !== 'none' ? Number((o.setsMap || {})[A.setf]) || 0 : Number(o.sets) || 0), 0))}${list.filter(o => o.status === '作廢').length ? ` · 另有 ${list.filter(o => o.status === '作廢').length} 筆作廢` : ''}${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length ? ` · <span style="color:var(--amb)">${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length} 筆待付款</span>` : ''}${list.filter(o => o.status !== '作廢' && !o.confirmed).length ? ` · <span style="color:var(--amb)">另有 ${list.filter(o => o.status !== '作廢' && !o.confirmed).length} 筆未確認收款（未計入）</span>` : ''}`, '<button class="btn pri" data-xls>導出 Excel</button>')
     + `<div class="row" style="flex-wrap:wrap;margin-bottom:20px">
       <div class="seg" id="rg">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <select class="inp" id="fs" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部人員</option>${staffs.map(s => `<option ${s === A.staff ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       <select class="inp" id="fss" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="*">全部場次</option>${d.sessions.map(s => `<option value="${esc(s.id)}" ${s.id === A.sess ? 'selected' : ''}>${esc(md(s.date) + ' ' + s.name)}</option>`).join('')}<option value="" ${A.sess === '' ? 'selected' : ''}>一般銷售</option></select>
       <select class="inp" id="fc" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部收款確認</option><option value="no" ${A.conf === 'no' ? 'selected' : ''}>未確認收款</option><option value="yes" ${A.conf === 'yes' ? 'selected' : ''}>已確認收款</option></select>
+ <select class="inp" id="fprod" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部品項</option>${prodOpts.map(([id, n]) => `<option value="${esc(id)}" ${A.prod === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <select class="inp" id="fset" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部（組合／單買）</option><option value="any" ${A.setf === 'any' ? 'selected' : ''}>有組合</option><option value="none" ${A.setf === 'none' ? 'selected' : ''}>單買（沒有組合）</option>${(() => { const ids = [...new Set([...d.bundles.map(b => b.id), ...d.orders.flatMap(o => Object.keys(o.setsMap || {}))])]; return ids.map(id => { const b = d.bundles.find(x => x.id === id), o = b ? null : d.orders.find(r => (r.setsMap || {})[id]); const nm = b ? b.name : ((setEntries(o, d.bundles).find(x => x.id === id) || {}).name || '已刪除的組合'); return `<option value="${esc(id)}" ${A.setf === id ? 'selected' : ''}>只看 ${esc(nm)}</option>`; }).join(''); })()}</select>
       <input class="inp" id="q" placeholder="搜尋品項、人員、客人、裝置…" style="width:260px;min-height:38px;padding:6px 10px;font-size:14px" value="${esc(A.q)}">
     </div>
-    <div class="scroll"><table class="t mcard ocard" style="min-width:1240px"><thead><tr><th>時間</th><th>來源</th><th>場次</th><th>品項</th><th>組合</th><th class="r">營收</th><th class="r">預購</th><th>付款／收款</th><th>收款確認</th><th style="white-space:nowrap">客人／地址／備註</th><th></th></tr></thead><tbody>
+    ${pSum}<div class="scroll"><table class="t mcard ocard" style="min-width:1240px"><thead><tr><th>時間</th><th>來源</th><th>場次</th><th>品項</th><th>組合</th><th class="r">營收</th><th class="r">預購</th><th>付款／收款</th><th>收款確認</th><th style="white-space:nowrap">客人／地址／備註</th><th></th></tr></thead><tbody>
     ${list.slice(0, 600).map(o => `<tr class="${o.status === '作廢' ? 'void' : ''}"><td class="n mtl" style="white-space:nowrap">${fmtDT(o.time)}<br><span class="lab">${esc(o.orderId)}</span></td>
       <td class="mnl">${esc(o.staffName)}<br><span class="lab">${esc(o.device)}</span></td><td class="mnl mnr" style="white-space:nowrap">${esc(o.sessionName)}</td>
-      <td style="white-space:nowrap">${(itemsBy[o.orderId] || []).map(i => `${esc(i.productName)} <span class="faint n">×${i.qty}</span> <span class="n" style="color:var(--ink2)">${money(i.amount)}</span>${i.kind === '預購' ? ' <span class="tag amb">預購</span>' : ''}`).join('<br>')}</td>
+      <td style="white-space:nowrap">${(itemsBy[o.orderId] || []).map(i => `<span style="${A.prod && i.productId !== A.prod ? 'opacity:.4' : A.prod ? 'font-weight:500' : ''}">${esc(i.productName)}</span> <span class="faint n">×${i.qty}</span> <span class="n" style="color:var(--ink2)">${money(i.amount)}</span>${i.kind === '預購' ? ' <span class="tag amb">預購</span>' : ''}`).join('<br>')}</td>
       <td style="white-space:nowrap">${setTagsHTML(o, d.bundles) || '<span class="faint">單買</span>'}</td><td class="r n mtr">${money(o.total)}</td><td class="r n">${Number(o.preorderAmount) ? money(o.preorderAmount) : ''}</td><td style="white-space:nowrap">${esc(o.payment)}${o.transferLast3 ? `<br><span class="lab">末三碼 ${esc(o.transferLast3)}</span>` : ''}${o.couponCount ? `<br><span class="lab">折扣券 ${fmtN(o.couponCount)} 張 −${fmtN(o.couponAmount)}</span>` : ''}${o.payStatus && o.payStatus !== '已收款' ? `<br><span class="tag ${PAYTAG[o.payStatus] || ''}">${esc(o.payStatus)}</span>` : ''}${o.cashReceived !== '' && o.cashReceived != null ? `<br><span class="lab">實收 ${fmtN(o.cashReceived)}／找 ${fmtN(o.change)}</span>` : ''}</td>
       <td style="white-space:nowrap">${o.status === '作廢' ? '' : o.confirmed ? `<span class="tag ok">已確認</span><br><span class="lab">${esc(o.confirmedBy || '—')}${o.confirmedAt ? ' ' + fmtDT(o.confirmedAt) : ''}</span>` : `<span class="tag amb">未確認</span><br><button class="btn sm line" data-acf="${esc(o.orderId)}" style="margin-top:4px">標記已確認</button>`}</td>
       <td style="min-width:220px;max-width:320px">${esc([o.customer, o.phone].filter(Boolean).join(' '))}${o.email ? `<br><span class="faint">${esc(o.email)}</span>` : ''}${o.address ? `<br><span class="faint">${esc(o.address)}</span>` : ''}${o.taxId ? `<br><span class="tag">統編 ${esc(o.taxId)}${o.taxTitle ? ' ' + esc(o.taxTitle) : ''}</span>` : ''}${o.note ? `<br><span class="faint">${esc(o.note)}</span>` : ''}${o.editedAt ? `<br><span class="tag">已修改 ${fmtDT(o.editedAt)}</span>` : ''}</td>
@@ -3845,6 +3852,7 @@ function vOrders() {
   $('#fss').onchange = e => { A.sess = e.target.value; vOrders(); };
   $('#fc').onchange = e => { A.conf = e.target.value; vOrders(); };
   $('#fset').onchange = e => { A.setf = e.target.value; vOrders(); };
+  $('#fprod').onchange = e => { A.prod = e.target.value; vOrders(); };
   $$('[data-acf]').forEach(x => x.onclick = async () => {
     const o = A.d.orders.find(r => r.orderId === x.dataset.acf) || {};
     if (o.payment && o.payment === (A.d.settings.transferName || '轉帳') && Number(o.collected) > 0) {
