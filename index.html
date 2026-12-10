@@ -83,6 +83,9 @@ const DEFAULTS = {
   cashName: '現金',
   ecpayEnabled: false,
   ecpayName: '綠界掃碼',
+  slpEnabled: false,
+  slpName: 'SHOPLINE Payments',
+  slpMethods: ['CreditCard', 'ApplePay'],
   transferName: '轉帳',
   transferAccounts: [],
   theme: 'dark',
@@ -295,9 +298,9 @@ function buildOrder_(acc, order, st, base) {
   if (cp.amount > due) throw new Error('折扣券金額（NT$' + cp.amount + '）超過本次應收金額（NT$' + due + '）');
   const collected = due - cp.amount;
   const payment = String(order.payment || '');
-  const ecpay = isEcpay_(st, payment);
-  if (ecpay && (!st.salesUrl || !st.apiUrl)) throw new Error('請管理者先在「系統」填入網站網址與綠界函式網址，才能使用綠界掃碼付款');
-  if (ecpay && collected <= 0) throw new Error('本次收款為 0，不需要綠界付款');
+  const ecpay = isOnline_(st, payment); // 線上付款（綠界或 SHOPLINE Payments）：客人掃碼付款，付款成功才計入
+  if (ecpay && (!st.salesUrl || !st.apiUrl)) throw new Error('請管理者先在「系統」填入網站網址與付款函式網址，才能使用' + payment);
+  if (ecpay && collected <= 0) throw new Error('本次收款為 0，不需要' + payment);
   const isCash = payment === st.cashName;
   const received = isCash && order.cashReceived !== undefined && order.cashReceived !== '' && order.cashReceived !== null ? Math.round(Number(order.cashReceived)) : '';
   if (received !== '' && received < collected) throw new Error('實收金額不足');
@@ -347,7 +350,7 @@ function myOrder_(acc, orderId, forEdit) {
   if (!o) throw new Error('找不到訂單');
   if (String(o.staffId) !== acc.id) throw new Error('只能修改自己登記的訂單');
   if (o.status === '作廢') throw new Error('這筆訂單已刪除');
-  if (forEdit && o.payStatus === '已付款' && isEcpay_(settings_(), String(o.payment))) throw new Error('已透過綠界付款的訂單無法在手機修改，請管理者在綠界後台處理退款後作廢');
+  if (forEdit && o.payStatus === '已付款' && isOnline_(settings_(), String(o.payment))) throw new Error('已透過' + o.payment + '付款的訂單無法在手機修改，請管理者在金流後台處理退款後作廢');
   return o;
 }
 function apiEditMyOrder(sid, orderId, order) {
@@ -414,7 +417,7 @@ function confirm_(orderId, who, last3, account) {
   const o = findOrder_(orderId);
   if (!o || o.status === '作廢') throw new Error('找不到訂單或訂單已刪除');
   const st = settings_();
-  if (isEcpay_(st, String(o.payment)) && o.payStatus !== '已付款') throw new Error('綠界尚未顯示「已付款」，請確認客人已完成付款');
+  if (isOnline_(st, String(o.payment)) && o.payStatus !== '已付款') throw new Error(o.payment + ' 尚未顯示「已付款」，請確認客人已完成付款');
   if (counted_(o)) return;
   if (String(o.payment) === st.transferName && num_(o.collected) > 0) {
     setCell_('orders', o._row, 'transferLast3', last3_(last3));
@@ -442,7 +445,7 @@ function apiSetPayment(sid, orderId, payment, cashReceived) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const o = myOrder_(acc, orderId, true);
-    if (isEcpay_(st, payment)) throw new Error('請選擇其他付款方式');
+    if (isOnline_(st, payment)) throw new Error('請選擇其他付款方式');
     const rec = payment === st.cashName && cashReceived !== undefined && cashReceived !== '' && cashReceived !== null ? Math.round(Number(cashReceived)) : '';
     if (rec !== '' && rec < num_(o.collected)) throw new Error('實收金額不足');
     const was = counted_(o);
@@ -459,13 +462,23 @@ function custCheck_(st, payment, c) {
   if (c.phone && !/^\d{8,15}$/.test(c.phone.replace(/[\s\-()+#]/g, ''))) throw new Error('電話格式不對，請再確認');
   if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c.email)) throw new Error('Email 格式不對，請再確認');
   if (c.taxId && !/^\d{8}$/.test(c.taxId)) throw new Error('統一編號要是 8 碼數字');
-  if ((st.custPays || []).indexOf(payment) < 0) return;
+  if ((st.custPays || []).indexOf(payment) < 0 && !isSlp_(st, payment)) return;
   if (!c.customer) throw new Error('請填寫顧客姓名');
   if (!c.phone) throw new Error('請填寫顧客電話');
   if (!c.email) throw new Error('請填寫顧客 Email');
   if (!c.address) throw new Error('請填寫顧客地址');
 }
 function isEcpay_(st, payment) { return !!st.ecpayEnabled && !!payment && payment === st.ecpayName; }
+function isSlp_(st, payment) { return !!st.slpEnabled && !!payment && payment === st.slpName; }
+function isOnline_(st, payment) { return isEcpay_(st, payment) || isSlp_(st, payment); }
+function slpCfg_() { return DB.slpPublic ? DB.slpPublic() : { mode: 'prod', mid: '', hasApiKey: false, hasSignKey: false }; }
+const SLP_METHODS_ = ['CreditCard', 'ApplePay', 'LinePay', 'JKOPay', 'ChaileaseBNPL'];
+/* SHOPLINE Payments 設定（API Key、Sign Key 存在只有雲端函式讀得到的地方） */
+function apiSaveSlp(c) {
+  admin_();
+  return DB.saveSlp({ mode: c.mode ? (c.mode === 'stage' ? 'stage' : 'prod') : undefined, mid: c.mid !== undefined ? String(c.mid).trim() : undefined,
+                      apiKey: c.apiKey ? String(c.apiKey).trim() : undefined, signKey: c.signKey ? String(c.signKey).trim() : undefined });
+}
 function randKey_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 24); }
 
 function apiMaterials(sid) {
@@ -515,6 +528,7 @@ function apiAdminData() {
     materials: listMaterials_(),
     qrs: qrsOut_(),
     ecpay: ecpayCfg_(),
+    slp: slpCfg_(),
     links: DB.links(),
   };
 }
@@ -540,6 +554,9 @@ function apiSaveSettings(s) {
   if (s.transferAccounts !== undefined) cur.transferAccounts = cleanAccounts_(s.transferAccounts);
   cur.transferName = String(cur.transferName || '轉帳').trim() || '轉帳';
   if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'dark';
+  cur.slpMethods = (Array.isArray(cur.slpMethods) ? cur.slpMethods : []).filter(function (x) { return SLP_METHODS_.indexOf(x) >= 0; });
+  if (!cur.slpMethods.length) cur.slpMethods = ['CreditCard'];
+  cur.slpName = String(cur.slpName || '').trim() || 'SHOPLINE Payments';
   cur.custPays = (Array.isArray(cur.custPays) ? cur.custPays : []).map(function (x) { return String(x).trim(); }).filter(String);
   cur.prReasons = (Array.isArray(cur.prReasons) ? cur.prReasons : String(cur.prReasons || '').split(/[,，、\n]/)).map(function (x) { return String(x).trim().slice(0, 20); }).filter(String).slice(0, 12);
   ['logoColorDark', 'logoColorLight'].forEach(function (k) { var v = String(cur[k] || ''); cur[k] = v === 'accent' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''; });
@@ -1449,7 +1466,7 @@ window.createFirestoreDB = function (cfg) {
   const KEYS = Object.keys(SHEETS).filter(k => k !== 'payments');
   const snap = {}, mem = {}, firstLoaded = {};
   KEYS.forEach(k => { snap[k] = new Map(); mem[k] = new Map(); });
-  let admins = [], ecpayPub = { mode: 'stage', mid: '', hasKey: false, hasIv: false };
+  let admins = [], ecpayPub = { mode: 'stage', mid: '', hasKey: false, hasIv: false }, slpPub = { mode: 'prod', mid: '', hasApiKey: false, hasSignKey: false };
   let F, A, S, app, db, auth, storageMod, user = null;
   let ops = [], seq = 0, ctr = 0;
   const changeCbs = [], errorCbs = [];
@@ -1505,6 +1522,8 @@ window.createFirestoreDB = function (cfg) {
           }, fail);
         });
         F.onSnapshot(ref('config', 'admins'), d => { admins = ((d.exists() && d.data().emails) || []).map(x => String(x).toLowerCase()); if (!firstLoaded._a) { firstLoaded._a = true; one(); } }, fail);
+        // SHOPLINE Payments 公開設定（不影響載入完成的判斷）
+        F.onSnapshot(ref('config', 'slp'), d => { if (d.exists()) slpPub = Object.assign({ mode: 'prod', mid: '', hasApiKey: false, hasSignKey: false }, d.data()); }, () => {});
         F.onSnapshot(ref('config', 'ecpay'), d => { if (d.exists()) ecpayPub = Object.assign({ mode: 'stage', mid: '', hasKey: false, hasIv: false }, d.data()); if (!firstLoaded._e) { firstLoaded._e = true; one(); } }, fail);
       });
     },
@@ -1574,6 +1593,18 @@ window.createFirestoreDB = function (cfg) {
       if (Object.keys(pub).length) push('set', ref('config', 'ecpay'), pub, { merge: true });
       ecpayPub = Object.assign({}, ecpayPub, pub);
       return this.ecpayPublic();
+    },
+    slpPublic() { return Object.assign({}, slpPub); },
+    saveSlp(c) {
+      const priv = {}, pub = {};
+      if (c.mode) { priv.mode = c.mode; pub.mode = c.mode; }
+      if (c.mid !== undefined) { priv.mid = c.mid; pub.mid = c.mid; }
+      if (c.apiKey) { priv.apiKey = c.apiKey; pub.hasApiKey = true; }
+      if (c.signKey) { priv.signKey = c.signKey; pub.hasSignKey = true; }
+      if (Object.keys(priv).length) push('set', ref('private', 'slp'), priv, { merge: true });
+      if (Object.keys(pub).length) push('set', ref('config', 'slp'), pub, { merge: true });
+      slpPub = Object.assign({}, slpPub, pub);
+      return this.slpPublic();
     },
     links() {
       const p = cfg.projectId;
@@ -2401,8 +2432,10 @@ const setUrlStaff = sid => {
   try { const q = new URLSearchParams(location.search); if (sid) q.set('u', sid); else q.delete('u'); const qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch (e) {}
 };
 const siteUrl = st => { const u = String((st && st.salesUrl) || ''); return u && u.indexOf('script.google.com') < 0 ? u : SITE; };
-const payOptions = st => [...new Set([...(st.payments || []), ...(st.ecpayEnabled && st.ecpayName ? [st.ecpayName] : [])])];
+const payOptions = st => [...new Set([...(st.payments || []), ...(st.ecpayEnabled && st.ecpayName ? [st.ecpayName] : []), ...(st.slpEnabled && st.slpName ? [st.slpName] : [])])];
 const isEcpayPay = (st, p) => !!st.ecpayEnabled && p === st.ecpayName;
+const isSlpPay = (st, p) => !!st.slpEnabled && p === st.slpName;
+const isOnlinePay = (st, p) => isEcpayPay(st, p) || isSlpPay(st, p); // 線上付款：客人掃 QR 付款，付款成功自動計入
 const hmNow = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const payUrl = key => { const u = siteUrl(M.data.settings); return u + (u.includes('?') ? '&' : '?') + 'pay=' + encodeURIComponent(key); };
 const PAYTAG = { '已收款': '', '待付款': 'amb', '已付款': 'ok', '模擬付款': 'red', '金額不符': 'red' };
@@ -2826,7 +2859,7 @@ function setEntries(o, bundles) {
 }
 const setTagsHTML = (o, bundles) => setEntries(o, bundles).map(x => `<span class="tag set">${esc(x.name)}${x.n ? ` ×${x.n}` : ''}</span>`).join(' ');
 /* ---- 顧客資料：指定付款方式必填姓名、電話、Email、地址；統編選填 ---- */
-const custNeed = (st, pay) => (st.custPays || []).includes(pay);
+const custNeed = (st, pay) => (st.custPays || []).includes(pay) || isSlpPay(st, pay);
 function custErr(st, pay, f) {
   const ph = String(f.phone || '').trim(), em = String(f.email || '').trim(), tx = String(f.taxId || '').replace(/\s/g, '');
   if (custNeed(st, pay)) {
@@ -2899,7 +2932,7 @@ function checkoutSheet({ cart, sets, coupons = {}, form, title = '確認銷售',
           ${hasPre ? `<div class="spec"><span>現貨（計入營收）</span><span class="n">${money(rev)}</span></div><div class="spec"><span>預購（${st.preorderPaid ? '本次一併收款' : '不計入本次收款'}）</span><span class="n">${money(pre)}</span></div>` : ''}
           <div class="grand"><span class="lab">本次收款</span><span class="n">${money(collect)}</span></div></div>
         <div class="lbl lab">付款方式</div><div class="chips" id="pay">${payOptions(st).map(x => `<button class="chip ${x === f.payment ? 'on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-        ${isEcpayPay(st, f.payment) ? '<p class="note">登記後會顯示付款 QR code，請客人用手機相機掃描付款。</p>' : f.payment === st.cashName && collect ? '<p class="note">登記時會跳出現金收款視窗，自動計算找零。</p>' : ''}
+        ${isOnlinePay(st, f.payment) ? `<p class="note">登記後會顯示付款 QR code，請客人用手機相機掃描，在${isSlpPay(st, f.payment) ? ' SHOPLINE Payments ' : '綠界'}頁面付款${isSlpPay(st, f.payment) ? '（需要顧客 Email 或電話）' : ''}。</p>` : f.payment === st.cashName && collect ? '<p class="note">登記時會跳出現金收款視窗，自動計算找零。</p>' : ''}
         ${custNeed(st, f.payment) ? custBlockHTML(f, true)
           : hasPre ? `<div class="lbl lab">預購資料${st.preorderContact ? '（姓名或電話必填）' : ''}</div><div class="two"><input class="inp" data-f="customer" placeholder="客人姓名" value="${esc(f.customer)}"><input class="inp" data-f="phone" type="tel" placeholder="電話" value="${esc(f.phone)}"></div>
           <input class="inp" data-f="address" style="margin-top:10px" placeholder="地址${st.preorderAddress ? '（必填）' : '（宅配用，選填）'}" autocomplete="street-address" value="${esc(f.address)}">`
@@ -2940,7 +2973,7 @@ function checkoutSheet({ cart, sets, coupons = {}, form, title = '確認銷售',
       const got = await cashDialog(collect);
       if (got === null) return;
       order.cashReceived = got;
-    } else if (collect > 0 && !isEcpayPay(st, order.payment)) {
+    } else if (collect > 0 && !isOnlinePay(st, order.payment)) {
       const c = await payConfirmDialog(collect, order.payment, editing);
       if (c === null) return;
       order.confirmed = c.v === 'yes';
@@ -2963,7 +2996,7 @@ async function submitNew(order, { pr, collect, close }) {
     toast(order.cashReceived !== undefined ? `已登記 · 找零 ${money(order.cashReceived - collect)}` : order.confirmed === false ? '已登記，確認收款後才會計入' : '已登記並確認收款 ' + money(collect));
   } catch (e) {
     if (e.handled) return;
-    if (isNetErr(e) && !isEcpayPay(st, order.payment)) {
+    if (isNetErr(e) && !isOnlinePay(st, order.payment)) {
       M.pending.push(order); store.set('pending', M.pending);
       order.lines.filter(l => l.kind === '現貨').forEach(l => { const s = M.data.stock[l.productId] = M.data.stock[l.productId] || {}; s[M.loc] = (s[M.loc] || 0) - l.qty; });
       done(); toast('網路不穩，已先存在手機，恢復後自動上傳', 'warn');
@@ -3302,15 +3335,15 @@ async function qrSvg(text) {
 }
 async function fillQr(el, text) { try { el.innerHTML = await qrSvg(text); } catch (e) { el.innerHTML = `<span class="faint" style="font-size:12px;padding:10px;word-break:break-all">${esc(text)}</span>`; } }
 
-/** 綠界：顯示付款 QR，等客人付款 */
+/** 線上付款（綠界／SHOPLINE Payments）：顯示付款 QR，等客人付款 */
 function ecpayDialog(order) {
-  const st = M.data.settings;
-  let timer, closed = false;
+  const st = M.data.settings, slp = isSlpPay(st, order.payment), prov = slp ? 'SHOPLINE Payments' : '綠界';
+  let timer, closed = false, tick = 0;
   const m = modal({ title: '請客人掃碼付款',
     body: `<div class="spec" style="border-top:1px solid var(--ink)"><span>付款金額</span><span class="n" style="font-size:30px;font-weight:300">${money(order.collected)}</span></div>
       <div class="qrbig" id="qr"><div class="spin"></div></div>
       <p class="paystat" id="pst"><span class="tag amb">等待付款</span></p>
-      <p class="note">請客人用手機相機掃描（不要用 LINE 掃），在綠界頁面完成付款，這裡會自動顯示「已付款」。</p>
+      <p class="note">請客人用手機相機掃描（不要用 LINE 掃），在 ${esc(prov)} 頁面完成付款，這裡會自動顯示「已付款」。</p>
       ${DEMO ? '<button class="btn line" id="demoPay" style="width:100%;margin-top:6px">預覽：模擬客人付款完成</button>' : ''}`,
     foot: `<button class="btn line" id="toCash">改收現金</button><button class="btn danger" id="cancel">取消訂單</button><span class="sp"></span><button class="btn pri" data-close>稍後</button>` });
   fillQr($('#qr', m), payUrl(order.payKey));
@@ -3320,9 +3353,11 @@ function ecpayDialog(order) {
     $('#qr', m).style.opacity = .25;
     m.querySelector('.dlg-f').innerHTML = '<button class="btn line" data-close>稍後確認</button><button class="btn pri lg" id="cfm" style="flex:1">確認收款</button>';
     $('#cfm', m).onclick = async () => { try { const r = await api('apiConfirmPayment', M.sid, order.orderId); M.data.summary = r.summary; m.close(); renderPending(); toast('已確認收款'); } catch (e) { if (!e.handled) toast(e.message, 'err'); } };
-    toast('綠界付款完成 ' + money(order.collected)); refreshSummary(true);
+    toast(prov + ' 付款完成 ' + money(order.collected)); refreshSummary(true);
   };
   const poll = async () => {
+    // SHOPLINE Payments：每隔幾次請雲端函式向 SHOPLINE 查詢一次，Webhook 沒到也能自動入帳
+    if (slp && REMOTE && order.payKey && ++tick % 3 === 0) payCall('check', order.payKey).catch(() => {});
     try { const r = await api('apiPayStatus', M.sid, order.orderId); if (closed) return;
       if (r.status === '作廢') { clearInterval(timer); $('#pst', m).innerHTML = '<span class="tag red">已取消</span>'; return; }
       if (r.payStatus === '已付款') paid(); else if (r.payStatus && r.payStatus !== '待付款') $('#pst', m).innerHTML = `<span class="tag red">${esc(r.payStatus)}</span>`;
@@ -3442,7 +3477,7 @@ async function renderStock() {
 }
 function orderHTML(o, actions) {
   const st = M.data.settings, voided = o.status === '作廢';
-  const ecPaid = o.payStatus === '已付款' && isEcpayPay(st, o.payment);
+  const ecPaid = o.payStatus === '已付款' && isOnlinePay(st, o.payment);
   const amount = Number(o.collected) || !Number(o.preorderAmount) ? money(o.collected) : '預購 ' + money(o.preorderAmount);
   const tags = (voided ? '<span class="tag red">已刪除</span>' : o.payStatus && o.payStatus !== '已收款' ? `<span class="tag ${PAYTAG[o.payStatus] || ''}">${esc(o.payStatus)}</span>` : '')
     + (!voided && !o.confirmed ? `<span class="tag amb">${o.payStatus === '待付款' ? '' : '待確認收款 · '}未計入</span>` : '') + (o.editedAt ? '<span class="tag">已修改</span>' : '');
@@ -3461,7 +3496,7 @@ function orderHTML(o, actions) {
       ${o.payStatus === '待付款' ? `<button class="btn sm ac" data-qr="${esc(o.orderId)}">顯示付款 QR</button>` : ''}
       ${!o.confirmed && o.payStatus !== '待付款' ? `<button class="btn sm pri" data-cf="${esc(o.orderId)}">確認收款</button>` : ''}
       ${st.staffEdit && !ecPaid ? `<button class="btn sm line" data-ed="${esc(o.orderId)}">修改</button><button class="btn sm danger" data-del="${esc(o.orderId)}">刪除</button>` : ''}
-      ${ecPaid ? '<span class="lab">已透過綠界付款，如需退款請聯絡管理者</span>' : ''}</div>` : ''}
+      ${ecPaid ? `<span class="lab">已透過${esc(o.payment)}付款，如需退款請聯絡管理者</span>` : ''}</div>` : ''}
   </div>`;
 }
 
@@ -3550,11 +3585,13 @@ function renderPayPage(root, info, key) {
       ${paid ? '<p class="paid">✓ 已付款，謝謝！</p><p class="muted">可以把畫面給店員確認。</p>'
         : voided ? '<p class="muted">這筆訂單已取消或改用其他方式付款，請洽店員。</p>'
         : `${inApp ? '<p class="note" style="color:var(--red);border-color:var(--red)">你正在 LINE／Facebook／Instagram 內開啟，可能無法付款。請點右上角「⋯」選擇「用瀏覽器開啟」。</p>' : ''}
-           <button class="btn ac lg" id="topay">前往綠界付款 →</button>
+           <button class="btn ac lg" id="topay">${info.provider === 'slp' ? '前往付款（SHOPLINE Payments）' : '前往綠界付款'} →</button>
            ${info.stage ? '<p class="lab" style="margin-top:10px">測試環境：不會實際扣款</p>' : ''}
            <p class="muted" style="font-size:13px;margin-top:14px">付款完成後會自動回到這一頁顯示結果。</p>`}
     </div></div>`;
   const b = $('#topay', root);
+  // SHOPLINE Payments：由這一頁連過去（不要用 iframe 或新視窗，付款頁需要來源網址）
+  if (b && info.slp && info.slp.url) b.onclick = () => { b.disabled = true; window.location.assign(info.slp.url); };
   if (b && info.form) b.onclick = () => {
     const f = document.createElement('form');
     f.method = 'POST'; f.action = info.form.action; f.target = '_top'; f.acceptCharset = 'UTF-8';
@@ -4410,10 +4447,10 @@ function vAppSet() {
         ${tg('progress', '「我」頁的活動進度', '總目標與每日售出長條', 'show')}
       </div>
       <div class="box"><h3>銷售規則</h3><div style="height:14px"></div>
-        <label class="field"><span>付款方式（一行一種，順序即手機上的順序；綠界掃碼在「系統」開啟後會自動加在最後）</span><textarea class="inp" id="pays">${esc((dr.payments || []).join('\n'))}</textarea></label>
+        <label class="field"><span>付款方式（一行一種，順序即手機上的順序；綠界掃碼、SHOPLINE Payments 在「系統」開啟後會自動加在最後）</span><textarea class="inp" id="pays">${esc((dr.payments || []).join('\n'))}</textarea></label>
         <label class="field"><span>哪一個付款方式要跳出「現金收款＋找零」視窗</span><select class="inp" id="cashN">${(dr.payments || []).map(p => `<option ${p === dr.cashName ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="" ${dr.cashName ? '' : 'selected'}>（不使用）</option></select></label>
         <div class="lab" style="margin:6px 0 8px">要留顧客資料的付款方式（姓名、電話、Email、地址必填；統編選填）</div>
-        <div class="chips" id="custp">${[...new Set([...(dr.payments || []), ...(d.settings.ecpayEnabled ? [d.settings.ecpayName] : [])])].map(p => `<button type="button" class="chip ${(dr.custPays || []).includes(p) ? 'on' : ''}" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+        <div class="chips" id="custp">${[...new Set([...(dr.payments || []), ...(d.settings.ecpayEnabled ? [d.settings.ecpayName] : []), ...(d.settings.slpEnabled ? [d.settings.slpName] : [])])].map(p => `<button type="button" class="chip ${(dr.custPays || []).includes(p) ? 'on' : ''}" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
         <p class="note" style="margin:8px 0 14px">選到的付款方式，手機結帳時一定要填完顧客資料才能登記；其他付款方式可以選填。</p>
         ${tg('staffEdit', '銷售人員可修改／刪除自己的訂單', '在手機「我」的訂單列表操作；後台會標示「已修改」並保留刪除紀錄')}
         ${tg('allowPriceEdit', '允許銷售端修改單價', '確認畫面可以改價（打折、議價）')}
@@ -4527,6 +4564,48 @@ function qrEditor(q) {
   const del = $('#del', m); if (del) del.onclick = async () => { if (await confirmBox('刪除 QR code？', `「${q.title}」會從介紹頁移除。`, '刪除', true)) { try { await act(() => api('apiDeleteQr', q.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 
+/* ---- 系統：SHOPLINE Payments ---- */
+const SLP_METHODS = [['CreditCard', '信用卡'], ['ApplePay', 'Apple Pay'], ['LinePay', 'LINE Pay'], ['JKOPay', '街口支付'], ['ChaileaseBNPL', '中租 zingla']];
+function slpBoxHTML(d) {
+  const s = d.settings, c = d.slp || { mode: 'prod', mid: '' }, on = !!s.slpEnabled, hook = s.apiUrl || PAY_URL;
+  return `<div class="box" style="max-width:860px" id="slpbox"><h3>SHOPLINE Payments<span class="sp"></span>${on ? `<span class="tag ${c.mode === 'prod' ? 'ok' : 'amb'}">${c.mode === 'prod' ? '正式環境' : '測試環境'}</span>` : '<span class="tag">未啟用</span>'}</h3>
+    <div class="togrow"><div>啟用 SHOPLINE Payments<small>銷售端選這個付款方式時，登記後顯示 QR code，客人掃碼在 SHOPLINE Payments 付款頁付款（信用卡、Apple Pay 等），付款成功自動確認收款並計入</small></div><button class="sw ${on ? 'on' : ''}" id="slpOn" type="button"></button></div>
+    <div style="height:16px"></div>
+    <div class="two"><label class="field"><span>付款方式名稱（顯示在手機上，不要和其他付款方式同名）</span><input class="inp" id="slpName" value="${esc(s.slpName || 'SHOPLINE Payments')}"></label>
+    <div><div class="lab" style="margin-bottom:8px">環境</div><div class="seg" id="slpMode"><button data-m="prod" class="${c.mode !== 'stage' ? 'on' : ''}">正式</button><button data-m="stage" class="${c.mode === 'stage' ? 'on' : ''}">沙盒測試</button></div></div></div>
+    <div class="lab" style="margin:6px 0 8px">客人可以用的付款方式（要和你在 SHOPLINE Payments 開通的一致）</div>
+    <div class="chips" id="slpM">${SLP_METHODS.map(([k, t]) => `<button type="button" class="chip ${(s.slpMethods || ['CreditCard', 'ApplePay']).includes(k) ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}</div>
+    <div style="height:16px"></div>
+    <label class="field"><span>Merchant ID（商家識別碼）</span><input class="inp" id="slpMid" value="${esc(c.mid || '')}" autocomplete="off"></label>
+    <div class="two"><label class="field"><span>API Key（sk_ 開頭）</span><input class="inp" id="slpKey" type="password" autocomplete="new-password" placeholder="${c.hasApiKey ? '已設定（留空不變更）' : '尚未設定'}"></label>
+    <label class="field"><span>Webhook Sign Key</span><input class="inp" id="slpSign" type="password" autocomplete="new-password" placeholder="${c.hasSignKey ? '已設定（留空不變更）' : '尚未設定'}"></label></div>
+    <div class="linkrow"><span style="width:110px">Webhook 網址</span><code>${esc(hook || '（請先在上方填入付款函式網址）')}</code>${hook ? '<button class="btn sm line" id="slpCopy" type="button">複製</button>' : ''}</div>
+    <button class="btn pri" id="slpSave" type="button">儲存 SHOPLINE Payments 設定</button>
+    <p class="note">設定步驟：<br>
+      1. 登入 SHOPLINE Payments 後台 → 設定 → 開發者管理 → 金鑰管理：複製 Merchant ID 和 API Key（第一次要按「新增金鑰」）。<br>
+      2. 同一頁的 Webhook 管理 → 新增 Webhook：網址貼上方的「Webhook 網址」，事件至少勾選 session.succeeded 和 trade.succeeded，儲存後把產生的 Sign Key 貼到這裡。<br>
+      3. 金鑰只存在雲端函式讀得到的地方，網頁與後台都看不到。選這個付款方式時，手機會要求填完顧客資料（姓名、電話、Email、地址）。<br>
+      ${s.salesUrl && s.apiUrl ? '' : '<b style="color:var(--red)">請先在上方填入網站網址與付款函式網址。</b>'}</p>
+  </div>`;
+}
+function bindSlpBox(d) {
+  const c = d.slp || { mode: 'prod' }; let on = !!d.settings.slpEnabled, mode = c.mode === 'stage' ? 'stage' : 'prod';
+  const sw = $('#slpOn'); if (!sw) return;
+  sw.onclick = () => { on = !on; sw.classList.toggle('on', on); };
+  $$('#slpMode button').forEach(b => b.onclick = () => { mode = b.dataset.m; $$('#slpMode button').forEach(x => x.classList.toggle('on', x === b)); });
+  $$('#slpM .chip').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  const cp = $('#slpCopy'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(d.settings.apiUrl || PAY_URL); toast('已複製 Webhook 網址'); } catch (e) { toast('請手動選取複製', 'err'); } };
+  $('#slpSave').onclick = async () => {
+    const name = $('#slpName').value.trim() || 'SHOPLINE Payments', methods = $$('#slpM .chip.on').map(x => x.dataset.v);
+    if (!methods.length) return toast('至少選一種客人可以用的付款方式', 'err');
+    if ((d.settings.payments || []).includes(name) || name === d.settings.ecpayName) return toast('付款方式名稱和其他付款方式重複了，請換一個', 'err');
+    const mid = $('#slpMid').value.trim();
+    if (on && (!mid || (!c.hasApiKey && !$('#slpKey').value.trim()))) return toast('啟用前請先填 Merchant ID 和 API Key', 'err');
+    if (on && mode === 'prod' && !d.settings.slpEnabled && !await confirmBox('啟用 SHOPLINE Payments（正式環境）？', '之後客人掃碼付款會真的扣款。請確認 Merchant ID 與 API Key 是正式環境的值，並已設定 Webhook。', '啟用')) return;
+    act(async () => { await api('apiSaveSlp', { mode, mid, apiKey: $('#slpKey').value, signKey: $('#slpSign').value }); return api('apiSaveSettings', { slpEnabled: on, slpName: name, slpMethods: methods }); }, 'SHOPLINE Payments 設定已儲存');
+  };
+}
+
 /* ---- 系統 ---- */
 function vSystem() {
   const d = A.d, s = d.settings, L = d.links, ec = d.ecpay;
@@ -4558,6 +4637,7 @@ function vSystem() {
         <p class="note">金鑰只存在雲端函式讀得到的地方，網頁與後台都看不到。付款結果通知網址（ReturnURL）會使用上方的「綠界付款函式網址」。${s.salesUrl && s.apiUrl ? '' : '<b style="color:var(--red)">請先填入網站網址與綠界付款函式網址。</b>'}<br>建議先用測試環境完整跑一次，再切換到正式並填入綠界特店後台的正式金鑰。</p>
       </div>
     </div>
+    ${slpBoxHTML(d)}
     <div class="box" style="max-width:860px"><h3>轉帳收款帳戶<span class="sp"></span><button class="btn sm pri" id="taAdd" type="button">＋ 新增帳戶</button></h3>
       <div id="taList"></div>
       <label class="field" style="max-width:320px;margin-top:16px"><span>轉帳的付款方式名稱（要和「銷售 App → 付款方式」裡的名稱一樣）</span><input class="inp" id="taName" value="${esc(s.transferName || '轉帳')}"></label>
@@ -4567,6 +4647,7 @@ function vSystem() {
     <div class="box" style="max-width:860px"><h3>資料位置（Firebase 主控台）</h3>
       ${[['Firestore 資料', L.console], ['PDF 檔案', L.storage]].map(([t, u]) => `<div class="linkrow"><span style="width:110px">${t}</span><code>${esc(u || '—')}</code>${u ? `<a class="btn sm line" href="${esc(u)}" target="_blank" rel="noopener">開啟 ↗</a>` : ''}</div>`).join('')}
     </div>`;
+  bindSlpBox(d);
   let accts = JSON.parse(JSON.stringify(s.transferAccounts || []));
   const drawTa = () => {
     $('#taList').innerHTML = accts.length ? `<table class="t"><thead><tr><th>銀行</th><th>帳號</th><th>戶名</th><th>預設</th><th></th></tr></thead><tbody>${accts.map((a, i) => `<tr>
