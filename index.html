@@ -3161,6 +3161,153 @@ const XL = (() => {
   return { build };
 })();
 
+/* ---- 導出：訂單欄位目錄（完整報告與「導出訂單」共用） ----
+ * lv: 'o' 訂單欄位（兩張表都有）、'os' 只在「每筆一列」、'i' 品項欄位（只在「每個品項一列」） */
+const xp2_ = n => String(n).padStart(2, '0');
+const xdt_ = t => { if (!t) return ''; const x = new Date(t); return `${x.getFullYear()}-${xp2_(x.getMonth() + 1)}-${xp2_(x.getDate())} ${xp2_(x.getHours())}:${xp2_(x.getMinutes())}`; };
+const OX_GROUPS = [['base', '訂單基本'], ['pay', '收款與付款'], ['sale', '銷售人員與地點'], ['amt', '數量與金額'], ['cp', '折扣券'], ['item', '品項'], ['cust', '顧客資料'], ['other', '其他']];
+function orderCols_(d) {
+  const st = d.settings, unit = st.unit || '隻', dt = xdt_, N = v => Number(v) || 0;
+  const locName = id => (d.locations.find(l => l.id === id) || {}).name || id;
+  const xItems = {}; d.items.forEach(i => (xItems[i.orderId] = xItems[i.orderId] || []).push(i));
+  const opt = v => v === '' || v == null ? '' : N(v);
+  return [
+    { k: 'time', g: 'base', lv: 'o', t: '時間', f: o => dt(o.time) },
+    { k: 'id', g: 'base', lv: 'o', t: '訂單編號', f: o => o.orderId },
+    { k: 'status', g: 'base', lv: 'o', t: '訂單狀態', f: o => o.status || '正常' },
+    { k: 'counted', g: 'base', lv: 'o', t: '計入統計', f: o => counted(o) ? '是' : '否' },
+    { k: 'conf', g: 'pay', lv: 'o', t: '收款確認', f: o => o.status === '作廢' ? '' : o.confirmed ? '已確認' : '未確認' },
+    { k: 'confBy', g: 'pay', lv: 'o', t: '確認人', f: o => o.confirmedBy || '' },
+    { k: 'confAt', g: 'pay', lv: 'o', t: '確認時間', f: o => dt(o.confirmedAt) },
+    { k: 'staff', g: 'sale', lv: 'o', t: '銷售人員', f: o => o.staffName || '' },
+    { k: 'device', g: 'sale', lv: 'o', t: '裝置', f: o => o.device || '' },
+    { k: 'sess', g: 'sale', lv: 'o', t: '場次', f: o => o.sessionName || '' },
+    { k: 'loc', g: 'sale', lv: 'o', t: '倉儲', f: o => o.locationName || locName(o.locationId) },
+    { k: 'payment', g: 'pay', lv: 'o', t: '付款方式', f: o => o.payment || '' },
+    { k: 'payStatus', g: 'pay', lv: 'o', t: '付款狀態', f: o => o.payStatus || '' },
+    { k: 'last3', g: 'pay', lv: 'o', t: '轉帳末三碼', f: o => o.transferLast3 || '' },
+    { k: 'acct', g: 'pay', lv: 'o', t: '轉入帳戶', f: o => o.transferAccount || '' },
+    { k: 'units', g: 'amt', lv: 'o', t: `現貨（${unit}）`, f: o => N(o.units) },
+    { k: 'pre', g: 'amt', lv: 'o', t: `預購（${unit}）`, f: o => N(o.preUnits) },
+    { k: 'sets', g: 'amt', lv: 'o', t: '組合組數', f: o => N(o.sets) },
+    { k: 'setsText', g: 'amt', lv: 'o', t: '組合內容', f: o => o.setsText || '' },
+    { k: 'sub', g: 'amt', lv: 'o', t: '小計', f: o => N(o.subtotal) },
+    { k: 'disc', g: 'amt', lv: 'o', t: '折扣', f: o => N(o.discount) },
+    { k: 'total', g: 'amt', lv: 'o', t: '營收', f: o => N(o.total) },
+    { k: 'preAmt', g: 'amt', lv: 'o', t: '預購金額', f: o => N(o.preorderAmount) },
+    { k: 'cpText', g: 'cp', lv: 'o', t: '折扣券', f: o => o.couponText || '' },
+    { k: 'cpN', g: 'cp', lv: 'o', t: '折扣券（張）', f: o => N(o.couponCount) },
+    { k: 'cpAmt', g: 'cp', lv: 'o', t: '折扣券金額', f: o => N(o.couponAmount) },
+    { k: 'collected', g: 'pay', lv: 'o', t: '本次收款', f: o => N(o.collected) },
+    { k: 'cash', g: 'pay', lv: 'o', t: '現金實收', f: o => opt(o.cashReceived) },
+    { k: 'change', g: 'pay', lv: 'o', t: '找零', f: o => opt(o.change) },
+    { k: 'itemsText', g: 'item', lv: 'os', t: '品項明細', f: o => (xItems[o.orderId] || []).map(i => `${i.productName} ×${N(i.qty)} NT$${fmtN(N(i.amount))}${i.kind === '預購' ? '（預購）' : ''}`).join('；') },
+    { k: 'iName', g: 'item', lv: 'i', t: '品項', f: (o, i) => i ? i.productName : '' },
+    { k: 'iKind', g: 'item', lv: 'i', t: '類型', f: (o, i) => i ? i.kind : '' },
+    { k: 'iQty', g: 'item', lv: 'i', t: '數量', f: (o, i) => i ? N(i.qty) : '' },
+    { k: 'iList', g: 'item', lv: 'i', t: '原價', f: (o, i) => i ? N(i.listPrice) : '' },
+    { k: 'iAmt', g: 'item', lv: 'i', t: '金額（分攤組合價後）', f: (o, i) => i ? N(i.amount) : '' },
+    { k: 'iStatus', g: 'item', lv: 'i', t: '明細狀態', f: (o, i) => i ? (i.status === '待確認' && counted(o) ? '正常' : i.status) : '' },
+    { k: 'cName', g: 'cust', lv: 'o', t: '顧客姓名', f: o => o.customer || '' },
+    { k: 'cPhone', g: 'cust', lv: 'o', t: '電話', f: o => o.phone || '' },
+    { k: 'cEmail', g: 'cust', lv: 'o', t: 'Email', f: o => o.email || '' },
+    { k: 'cAddr', g: 'cust', lv: 'o', t: '地址', f: o => o.address || '' },
+    { k: 'cTax', g: 'cust', lv: 'o', t: '統一編號', f: o => o.taxId || '' },
+    { k: 'cTitle', g: 'cust', lv: 'o', t: '公司抬頭', f: o => o.taxTitle || '' },
+    { k: 'note', g: 'other', lv: 'o', t: '備註', f: o => o.note || '' },
+    { k: 'edited', g: 'other', lv: 'o', t: '最後修改', f: o => dt(o.editedAt) },
+  ];
+}
+const xH_ = a => a.map(v => ({ v, s: 'h' }));
+/** 每筆訂單一列；keys 省略時包含全部欄位（完整報告用） */
+function orderSheet_(d, orders, name, keys) {
+  const cols = orderCols_(d).filter(c => c.lv !== 'i' && (!keys || keys.includes(c.k)));
+  return { name, freeze: 1, autoFilter: true, rows: [xH_(cols.map(c => c.t)), ...orders.map(o => cols.map(c => c.f(o)))] };
+}
+/** 每個品項一列，每列附上訂單與顧客資料；品項欄位放在時間、訂單編號後面 */
+function orderLineSheet_(d, orders, name, keys) {
+  const all = orderCols_(d).filter(c => c.lv !== 'os' && (!keys || keys.includes(c.k)));
+  const lead = all.filter(c => c.k === 'time' || c.k === 'id'), its = all.filter(c => c.lv === 'i'), rest = all.filter(c => c.lv === 'o' && !lead.includes(c));
+  const cols = [...lead, ...its, ...rest];
+  const xItems = {}; d.items.forEach(i => (xItems[i.orderId] = xItems[i.orderId] || []).push(i));
+  const rows = [];
+  orders.forEach(o => {
+    const list = (xItems[o.orderId] || []).slice().sort((x, y) => (x.time || 0) - (y.time || 0));
+    (list.length ? list : [null]).forEach(i => rows.push(cols.map(c => c.f(o, i))));
+  });
+  return { name, freeze: 1, autoFilter: true, rows: [xH_(cols.map(c => c.t)), ...rows] };
+}
+function downloadXlsx_(sheets, fn) {
+  const blob = new Blob([XL.build(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob), el = document.createElement('a'); el.href = url; el.download = fn; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const OX_PRESETS = {
+  all: null,
+  ship: ['time', 'id', 'status', 'payment', 'itemsText', 'iName', 'iKind', 'iQty', 'iAmt', 'cName', 'cPhone', 'cEmail', 'cAddr', 'note'],
+  invoice: ['time', 'id', 'status', 'payment', 'collected', 'total', 'itemsText', 'iName', 'iQty', 'iAmt', 'cName', 'cPhone', 'cEmail', 'cAddr', 'cTax', 'cTitle'],
+  money: ['time', 'id', 'status', 'counted', 'conf', 'confBy', 'staff', 'sess', 'payment', 'payStatus', 'last3', 'acct', 'sub', 'disc', 'total', 'cpN', 'cpAmt', 'collected', 'cash', 'change'],
+};
+/** 訂單頁「導出訂單」：選範圍、工作表、欄位 */
+function orderExportDialog(nFiltered) {
+  const d = A.d, all = d.orders.length, cols = orderCols_(d), allKeys = cols.map(c => c.k);
+  const saved = store.get('oxPick', null) || {};
+  let scope = 'all', withVoid = saved.withVoid !== false;
+  let sheetsOn = { o: saved.o !== false, i: saved.i !== false };
+  let keys = new Set((Array.isArray(saved.keys) ? saved.keys : allKeys).filter(k => allKeys.includes(k)));
+  const colHTML = () => OX_GROUPS.map(([g, t]) => { const cs = cols.filter(c => c.g === g), n = cs.filter(c => keys.has(c.k)).length;
+    return `<div class="oxg"><label class="oxgh"><input type="checkbox" data-g="${g}" ${n === cs.length ? 'checked' : ''}> ${t} <span class="faint">${n}/${cs.length}</span></label>
+      <div class="oxcs">${cs.map(c => `<label class="oxc${c.lv !== 'o' ? ' oxci' : ''}"><input type="checkbox" data-k="${c.k}" ${keys.has(c.k) ? 'checked' : ''}> ${esc(c.t)}${c.lv === 'os' ? '<i>每筆一列</i>' : c.lv === 'i' ? '<i>每個品項一列</i>' : ''}</label>`).join('')}</div></div>`; }).join('');
+  const m = modal({ title: '導出訂單',
+    body: `<style>.oxg{border-top:1px solid var(--line);padding:12px 0}.oxgh{display:flex;gap:8px;align-items:center;font-weight:500;cursor:pointer}.oxcs{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 0 26px}
+      .oxc{display:inline-flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}.oxc i{font-style:normal;font-size:11px;color:var(--ink3);border:1px solid var(--line2);padding:0 4px;margin-left:2px}.oxg input,.oxsh input{width:16px;height:16px}
+      .oxsh{display:flex;flex-direction:column;gap:8px}.oxsh label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}</style>
+      <div class="lab" style="margin-bottom:8px">範圍</div>
+      <div class="seg" id="oxs" style="flex-wrap:wrap"><button type="button" data-s="all" class="on">全部訂單（${fmtN(all)} 筆）</button><button type="button" data-s="cur">目前篩選結果（${fmtN(nFiltered)} 筆）</button></div>
+      <label class="row" style="gap:10px;margin-top:12px;cursor:pointer"><input type="checkbox" id="oxv" ${withVoid ? 'checked' : ''} style="width:16px;height:16px"> 包含作廢的訂單</label>
+      <div class="lab" style="margin:22px 0 8px">工作表</div>
+      <div class="oxsh"><label><input type="checkbox" id="oxso" ${sheetsOn.o ? 'checked' : ''}><span>訂單（每筆訂單一列）</span></label>
+        <label><input type="checkbox" id="oxsi" ${sheetsOn.i ? 'checked' : ''}><span>訂單明細（每個品項一列，每列都附上勾選的訂單與顧客資料，方便篩選、出貨）</span></label></div>
+      <div class="lab" style="margin:22px 0 8px">要導出的欄位</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px" id="oxp"><button type="button" class="btn sm line" data-p="all">全選</button><button type="button" class="btn sm line" data-p="ship">出貨用</button><button type="button" class="btn sm line" data-p="invoice">開發票用</button><button type="button" class="btn sm line" data-p="money">對帳用</button><button type="button" class="btn sm line" data-p="none">全部取消</button></div>
+      <div id="oxcols">${colHTML()}</div>
+      <p class="note" style="margin-top:12px">勾選會記在這台電腦，下次直接沿用。顧客資料是客人個資，請小心保管、不要隨意轉傳。</p>
+      <p class="faint" style="font-size:13px;margin:10px 0 0">要每日銷售、品項統計、庫存等資料，請改用<a href="#" id="oxfull">完整 Excel 報告</a>。</p>`,
+    foot: '<span class="faint" id="oxcnt" style="font-size:13px"></span><span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="oxgo">下載 Excel</button>' });
+  const save = () => store.set('oxPick', { keys: [...keys], o: sheetsOn.o, i: sheetsOn.i, withVoid });
+  const cnt = () => { $('#oxcnt', m).textContent = `已選 ${keys.size} 個欄位`; };
+  const redraw = () => { $('#oxcols', m).innerHTML = colHTML(); bindCols(); cnt(); save(); };
+  const bindCols = () => {
+    $$('#oxcols [data-k]', m).forEach(x => x.onchange = () => { x.checked ? keys.add(x.dataset.k) : keys.delete(x.dataset.k); redraw(); });
+    $$('#oxcols [data-g]', m).forEach(x => x.onchange = () => { cols.filter(c => c.g === x.dataset.g).forEach(c => x.checked ? keys.add(c.k) : keys.delete(c.k)); redraw(); });
+  };
+  bindCols(); cnt();
+  $$('#oxp [data-p]', m).forEach(b => b.onclick = () => { const p = b.dataset.p; keys = new Set(p === 'none' ? [] : OX_PRESETS[p] || allKeys); redraw(); });
+  $$('#oxs button', m).forEach(b => b.onclick = () => { scope = b.dataset.s; $$('#oxs button', m).forEach(x => x.classList.toggle('on', x === b)); });
+  $('#oxv', m).onchange = e => { withVoid = e.target.checked; save(); };
+  $('#oxso', m).onchange = e => { sheetsOn.o = e.target.checked; save(); };
+  $('#oxsi', m).onchange = e => { sheetsOn.i = e.target.checked; save(); };
+  $('#oxfull', m).onclick = e => { e.preventDefault(); m.close(); exportDialog(); };
+  $('#oxgo', m).onclick = () => {
+    if (!sheetsOn.o && !sheetsOn.i) return toast('請至少勾選一張工作表', 'err');
+    const ks = allKeys.filter(k => keys.has(k));
+    const okO = ks.some(k => cols.find(c => c.k === k).lv !== 'i'), okI = ks.some(k => cols.find(c => c.k === k).lv !== 'os');
+    if (!ks.length) return toast('請至少勾選一個欄位', 'err');
+    let list = scope === 'all' ? d.orders.slice() : ordersFiltered(d).list;
+    if (!withVoid) list = list.filter(o => o.status !== '作廢');
+    list.sort((x, y) => x.time - y.time);
+    if (!list.length) return toast('沒有可以導出的訂單', 'err');
+    const sheets = [];
+    if (sheetsOn.o && okO) sheets.push(orderSheet_(d, list, '訂單', ks));
+    if (sheetsOn.i && okI) sheets.push(orderLineSheet_(d, list, '訂單明細', ks));
+    if (!sheets.length) return toast('勾選的欄位不屬於勾選的工作表，請再調整', 'err');
+    try {
+      const now = new Date(), fn = `${d.settings.appName || '-ish'}訂單_${scope === 'all' ? '全部' : '篩選結果'}_${now.getFullYear()}${xp2_(now.getMonth() + 1)}${xp2_(now.getDate())}-${xp2_(now.getHours())}${xp2_(now.getMinutes())}.xlsx`;
+      downloadXlsx_(sheets, fn);
+      m.close(); toast(`已下載 ${fmtN(list.length)} 筆訂單`);
+    } catch (er) { toast('匯出失敗：' + (er.message || er), 'err'); }
+  };
+}
 /* ---- 導出完整 Excel 報告 ---- */
 document.addEventListener('click', e => { const b = e.target.closest('[data-xls]'); if (b) { e.preventDefault(); exportDialog(); } });
 function exportDialog() {
@@ -3232,16 +3379,7 @@ async function exportExcel(range) {
     [{ v: '合計', s: 'b' }, '', { v: sum(dRows, r => { const s = d.sessions.find(x => x.id === r.sid); return s ? s.target : 0; }), s: 'bn' }, ...prods.map(p => ({ v: sum(dRows, r => r.per[p.id]), s: 'bn' })), { v: sum(dRows, r => r.sets), s: 'bn' }, { v: sum(dRows, r => r.n), s: 'bn' }, { v: units, s: 'bn' }, { v: rev, s: 'bn' }, target ? { v: units / target, s: 'p' } : '', { v: pre, s: 'bn' }, ''],
   ] });
   // 3 訂單
-  const tName = st.transferName || '轉帳';
-  const xItems = {}; d.items.forEach(i => (xItems[i.orderId] = xItems[i.orderId] || []).push(i));
-  sheets.push({ name: '訂單', freeze: 1, autoFilter: true, rows: [
-    H(['時間', '訂單編號', '狀態', '計入統計', '收款確認', '確認人', '確認時間', '銷售人員', '裝置', '場次', '倉儲', '付款方式', '付款狀態', '轉帳末三碼', '轉入帳戶', `現貨（${unit}）`, `預購（${unit}）`, '組合組數', '組合內容', '小計', '折扣', '營收', '預購金額', '折扣券', '折扣券（張）', '折扣券金額', '本次收款', '現金實收', '找零', '品項明細', '顧客姓名', '電話', 'Email', '地址', '統一編號', '公司抬頭', '備註', '最後修改']),
-    ...orders.map(o => [dt(o.time), o.orderId, o.status || '正常', counted(o) ? '是' : '否', o.status === '作廢' ? '' : o.confirmed ? '已確認' : '未確認', o.confirmedBy || '', dt(o.confirmedAt), o.staffName, o.device || '', o.sessionName || '', o.locationName || locName(o.locationId), o.payment,
-      o.payStatus || '', o.transferLast3 || (o.payment === tName ? '' : ''), o.transferAccount || '', N(o.units), N(o.preUnits), N(o.sets), o.setsText || '', N(o.subtotal), N(o.discount), N(o.total), N(o.preorderAmount), o.couponText || '', N(o.couponCount), N(o.couponAmount), N(o.collected),
-      o.cashReceived === '' || o.cashReceived == null ? '' : N(o.cashReceived), o.change === '' || o.change == null ? '' : N(o.change),
-      (xItems[o.orderId] || []).map(i => `${i.productName} ×${N(i.qty)} NT$${fmtN(N(i.amount))}${i.kind === '預購' ? '（預購）' : ''}`).join('；'),
-      o.customer || '', o.phone || '', o.email || '', o.address || '', o.taxId || '', o.taxTitle || '', o.note || '', dt(o.editedAt)]),
-  ] });
+  sheets.push(orderSheet_(d, orders, '訂單'));
   // 4 訂單明細
   const oById = {}; orders.forEach(o => oById[o.orderId] = o);
   sheets.push({ name: '訂單明細', freeze: 1, autoFilter: true, rows: [
@@ -3849,15 +3987,20 @@ function rangeOf(r) {
   if (r === '30d') return [t0 - 29 * day, t0 + day];
   return [0, Infinity];
 }
-function vOrders() {
-  const d = A.d, st = d.settings, [a, b] = rangeOf(A.range), q = A.q.trim().toLowerCase();
+/** 訂單頁目前的篩選結果（畫面與導出共用） */
+function ordersFiltered(d) {
+  const [a, b] = rangeOf(A.range), q = A.q.trim().toLowerCase();
   const itemsBy = {}; d.items.forEach(i => (itemsBy[i.orderId] = itemsBy[i.orderId] || []).push(i));
   let list = d.orders.filter(o => o.time >= a && o.time < b && (A.range !== 'event' || d.sessions.some(s => s.id === o.sessionId))
     && (!A.staff || o.staffName === A.staff) && (A.sess === '*' || o.sessionId === A.sess) && (!A.conf || (A.conf === 'no' ? !o.confirmed && o.status !== '作廢' : o.confirmed))
     && (!A.setf || (A.setf === 'any' ? Number(o.sets) > 0 : A.setf === 'none' ? !(Number(o.sets) > 0) : Number((o.setsMap || {})[A.setf]) > 0))
     && (!A.prod || (itemsBy[o.orderId] || []).some(i => i.productId === A.prod)));
   if (q) list = list.filter(o => [o.orderId, o.staffName, o.payment, o.payStatus, o.sessionName, o.note, o.customer, o.phone, o.address, o.email, o.taxId, o.taxTitle, o.device, o.couponText, o.setsText, ...(itemsBy[o.orderId] || []).map(i => i.productName)].join(' ').toLowerCase().includes(q));
-  list = list.slice().sort((x, y) => y.time - x.time);
+  return { list: list.slice().sort((x, y) => y.time - x.time), itemsBy };
+}
+function vOrders() {
+  const d = A.d, st = d.settings;
+  const { list, itemsBy } = ordersFiltered(d);
   const ok = list.filter(counted);
   const staffs = [...new Set(d.orders.map(o => o.staffName))];
   // 品項篩選：選項含已刪除但有訂單的品項
@@ -3865,7 +4008,7 @@ function vOrders() {
   const pSum = A.prod ? (() => { const its = ok.flatMap(o => (itemsBy[o.orderId] || []).filter(i => i.productId === A.prod && i.status !== '作廢'));
     const cur = its.filter(i => i.kind !== '預購'), pre = its.filter(i => i.kind === '預購'), q = a => a.reduce((x, i) => x + Number(i.qty), 0), v = a => a.reduce((x, i) => x + Number(i.amount), 0);
     return `<div class="box promoline" style="margin:-4px 0 20px"><span class="lab" style="text-transform:none">${esc((prodOpts.find(x => x[0] === A.prod) || [, ''])[1])}</span><span>售出 <b class="n">${fmtN(q(cur))}</b> ${esc(st.unit)} · <b class="n">${money(v(cur))}</b></span>${pre.length ? `<span>預購 <b class="n">${fmtN(q(pre))}</b> ${esc(st.unit)} · <b class="n">${money(v(pre))}</b></span>` : ''}<span class="faint">只算已確認收款的訂單；金額為這個品項分攤後的金額</span></div>`; })() : '';
-  $('#am').innerHTML = head('訂單', '訂單', `${fmtN(ok.length)} 筆 · 售出 ${fmtN(ok.reduce((s, o) => s + Number(o.units), 0))} ${esc(st.unit)} · 營收 ${money(ok.reduce((s, o) => s + Number(o.total), 0))}${(n => n ? ` · 組合 ${fmtN(n)} 組` : '')(ok.reduce((s, o) => s + (A.setf && A.setf !== 'any' && A.setf !== 'none' ? Number((o.setsMap || {})[A.setf]) || 0 : Number(o.sets) || 0), 0))}${list.filter(o => o.status === '作廢').length ? ` · 另有 ${list.filter(o => o.status === '作廢').length} 筆作廢` : ''}${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length ? ` · <span style="color:var(--amb)">${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length} 筆待付款</span>` : ''}${list.filter(o => o.status !== '作廢' && !o.confirmed).length ? ` · <span style="color:var(--amb)">另有 ${list.filter(o => o.status !== '作廢' && !o.confirmed).length} 筆未確認收款（未計入）</span>` : ''}`, '<button class="btn pri" data-xls>導出 Excel</button>')
+  $('#am').innerHTML = head('訂單', '訂單', `${fmtN(ok.length)} 筆 · 售出 ${fmtN(ok.reduce((s, o) => s + Number(o.units), 0))} ${esc(st.unit)} · 營收 ${money(ok.reduce((s, o) => s + Number(o.total), 0))}${(n => n ? ` · 組合 ${fmtN(n)} 組` : '')(ok.reduce((s, o) => s + (A.setf && A.setf !== 'any' && A.setf !== 'none' ? Number((o.setsMap || {})[A.setf]) || 0 : Number(o.sets) || 0), 0))}${list.filter(o => o.status === '作廢').length ? ` · 另有 ${list.filter(o => o.status === '作廢').length} 筆作廢` : ''}${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length ? ` · <span style="color:var(--amb)">${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length} 筆待付款</span>` : ''}${list.filter(o => o.status !== '作廢' && !o.confirmed).length ? ` · <span style="color:var(--amb)">另有 ${list.filter(o => o.status !== '作廢' && !o.confirmed).length} 筆未確認收款（未計入）</span>` : ''}`, '<button class="btn pri" id="oxls">導出訂單</button>')
     + `<div class="row" style="flex-wrap:wrap;margin-bottom:20px">
       <div class="seg" id="rg">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <select class="inp" id="fs" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部人員</option>${staffs.map(s => `<option ${s === A.staff ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -3884,6 +4027,7 @@ function vOrders() {
       <td style="min-width:220px;max-width:320px">${esc([o.customer, o.phone].filter(Boolean).join(' '))}${o.email ? `<br><span class="faint">${esc(o.email)}</span>` : ''}${o.address ? `<br><span class="faint">${esc(o.address)}</span>` : ''}${o.taxId ? `<br><span class="tag">統編 ${esc(o.taxId)}${o.taxTitle ? ' ' + esc(o.taxTitle) : ''}</span>` : ''}${o.note ? `<br><span class="faint">${esc(o.note)}</span>` : ''}${o.editedAt ? `<br><span class="tag">已修改 ${fmtDT(o.editedAt)}</span>` : ''}</td>
       <td class="r mact">${o.status === '作廢' ? '<span class="tag">已作廢</span>' : `<button class="btn sm danger" data-void="${esc(o.orderId)}">作廢</button>`}</td></tr>`).join('') || '<tr><td colspan="11" class="faint" style="text-align:center;padding:48px">沒有符合的訂單</td></tr>'}
     </tbody></table></div>${list.length > 600 ? '<p class="lab">只顯示最近 600 筆。</p>' : ''}`;
+  $('#oxls').onclick = () => orderExportDialog(list.length);
   $$('#rg button').forEach(x => x.onclick = () => { A.range = x.dataset.r; vOrders(); });
   $('#fs').onchange = e => { A.staff = e.target.value; vOrders(); };
   $('#fss').onchange = e => { A.sess = e.target.value; vOrders(); };
