@@ -36,23 +36,25 @@ const SHEETS = {
   products:  { name: '品項', cols: ['id','name','spec','price','cost','unit','active','sort','safety','createdAt'],
                heads: ['ID','名稱','規格','售價','成本','單位','上架','排序','安全庫存','建立時間'] },
   images:    { name: '圖片', cols: ['key','dataUrl'], heads: ['項目','圖片資料（自動產生，請勿編輯）'] },
-  locations: { name: '倉儲位置', cols: ['id','name','note','sort'], heads: ['ID','名稱','說明','排序'] },
+  locations: { name: '倉儲位置', cols: ['id','name','note','sort','type','active'], heads: ['ID','名稱','說明','排序','類型','啟用'] },
+  events:    { name: '活動', cols: ['id','name','note','start','end','locationId','target','status','sort','createdAt','endedAt'],
+               heads: ['ID','名稱','說明','開始日期','結束日期','現場倉儲ID','總目標','狀態','排序','建立時間','結束時間'] },
   stock:     { name: '庫存', cols: ['productId','locationId','qty','updatedAt'], heads: ['品項ID','位置ID','數量','更新時間'] },
-  sessions:  { name: '活動場次', cols: ['id','date','name','target','note','sort','start','end'], heads: ['ID','日期','場次','預估售出','備註','排序','開始','結束'] },
+  sessions:  { name: '活動場次', cols: ['id','date','name','target','note','sort','start','end','eventId'], heads: ['ID','日期','場次','預估售出','備註','排序','開始','結束','活動ID'] },
   bundles:   { name: '組合優惠', cols: ['id','name','size','price','productIds','active','sort','remind','remindText'], heads: ['ID','名稱','件數','組合價','適用品項ID（逗號分隔，空白＝全部）','啟用','排序','選到時提醒','提醒內容'] },
-  staff:     { name: '銷售人員', cols: ['id','name','locationId','active','sort','createdAt','uid','boundAt','boundDevice'], heads: ['ID','名稱','預設倉儲','啟用','排序','建立時間','綁定裝置ID','綁定時間','綁定裝置'] },
-  orders:    { name: '訂單', cols: ['time','orderId','sessionId','sessionName','staffId','staffName','locationId','locationName','payment','units','preUnits','sets','setsText','setsJson','subtotal','discount','total','preorderAmount','collected','customer','phone','note','status','device','clientId','payStatus','cashReceived','change','address','payKey','editedAt','confirmed','confirmedBy','confirmedAt','transferLast3','transferAccount','couponCount','couponAmount','couponText','couponJson','email','taxId','taxTitle'],
-               heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細','Email','統一編號','公司抬頭'] },
+  staff:     { name: '銷售人員', cols: ['id','name','locationId','active','sort','createdAt','uid','boundAt','boundDevice','modes'], heads: ['ID','名稱','預設倉儲','啟用','排序','建立時間','綁定裝置ID','綁定時間','綁定裝置','可用模式'] },
+  orders:    { name: '訂單', cols: ['time','orderId','sessionId','sessionName','staffId','staffName','locationId','locationName','payment','units','preUnits','sets','setsText','setsJson','subtotal','discount','total','preorderAmount','collected','customer','phone','note','status','device','clientId','payStatus','cashReceived','change','address','payKey','editedAt','confirmed','confirmedBy','confirmedAt','transferLast3','transferAccount','couponCount','couponAmount','couponText','couponJson','email','taxId','taxTitle','eventId'],
+               heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細','Email','統一編號','公司抬頭','活動ID'] },
   items:     { name: '訂單明細', cols: ['time','orderId','productId','productName','kind','qty','listPrice','amount','sessionId','staffName','locationId','status'],
                heads: ['時間','訂單編號','品項ID','品項','類型','數量','原價','實收金額','場次ID','銷售人員','出貨位置ID','狀態'] },
-  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent'],
-               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值','原數量','修改者','修改時間','回覆','急件'] },
+  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent','op','dest','partner','docId','eventId'],
+               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值','原數量','修改者','修改時間','回覆','急件','日常操作','去向／來源','對象','單號','活動ID'] },
   payments:  { name: '綠界付款', cols: ['time','tradeNo','orderId','amount','status','rtnCode','rtnMsg','ecpayTradeNo','paymentType','paymentDate','simulate'],
                heads: ['建立時間','綠界訂單編號','訂單編號','金額','狀態','RtnCode','RtnMsg','綠界交易編號','付款方式','付款時間','模擬付款'] },
-  coupons:   { name: '活動折扣券', cols: ['id','name','amount','maxPerOrder','active','note','sort','createdAt'], heads: ['ID','名稱','面額','每筆上限（0＝不限）','啟用','說明','排序','建立時間'] },
-  giveaways: { name: '抽獎贈品活動', cols: ['id','name','productIds','dailyLimit','totalLimit','active','note','sort','createdAt'], heads: ['ID','名稱','適用品項ID','每日上限','總上限','啟用','說明','排序','建立時間'] },
-  claims:    { name: '折扣券請款單', cols: ['id','no','time','upTo','orderIds','count','amount','status','note','createdBy','receivedAt','receivedAmount','receivedBy','receivedNote'],
-               heads: ['ID','編號','建立時間','統計到','訂單編號','張數','請款金額','狀態','備註','建立者','收款時間','實收金額','確認者','收款備註'] },
+  coupons:   { name: '活動折扣券', cols: ['id','name','amount','maxPerOrder','active','note','sort','createdAt','eventId'], heads: ['ID','名稱','面額','每筆上限（0＝不限）','啟用','說明','排序','建立時間','活動ID'] },
+  giveaways: { name: '抽獎贈品活動', cols: ['id','name','productIds','dailyLimit','totalLimit','active','note','sort','createdAt','eventId'], heads: ['ID','名稱','適用品項ID','每日上限','總上限','啟用','說明','排序','建立時間','活動ID'] },
+  claims:    { name: '折扣券請款單', cols: ['id','no','time','upTo','orderIds','count','amount','status','note','createdBy','receivedAt','receivedAmount','receivedBy','receivedNote','eventId'],
+               heads: ['ID','編號','建立時間','統計到','訂單編號','張數','請款金額','狀態','備註','建立者','收款時間','實收金額','確認者','收款備註','活動ID'] },
   materials: { name: '簡介PDF', cols: ['id','name','path','size','updated'], heads: ['ID','名稱','路徑','大小','更新時間'] },
   qrcodes:   { name: '介紹QR', cols: ['id','title','note','url','image','active','sort'], heads: ['ID','標題','說明','連結','圖片（自動產生）','顯示','排序'] },
   settings:  { name: '設定', cols: ['key','value'], heads: ['項目','值（JSON）'] },
@@ -95,7 +97,12 @@ const DEFAULTS = {
   prEnabled: true,
   prNeedTo: true,
   prReasons: ['公關', '合作夥伴', '招待', '樣品', '其他'],
+  v2: false,
+  outDests: ['網店出貨', '批發', '寄賣', '樣品', '公關', '損耗／不良', '其他'],
+  inSources: ['工廠交貨', '退貨', '寄賣收回', '其他'],
 };
+const LOC_TYPES_ = ['production', 'warehouse', 'event', 'consign'];
+const MODES_ = ['sale', 'daily'];
 
 /* ============================================================
  * 頁面與初始化
@@ -196,17 +203,18 @@ function apiUnbindStaff(id) {
 function apiBootstrap(sid, device) {
   const acc = staff_(sid);
   bindStaff_(acc, device);
-  const imgs = imageMap_();
+  const imgs = imageMap_(), ev = curEvent_();
   return {
-    user: { id: acc.id, name: acc.name, locationId: String(acc.locationId || '') },
+    user: { id: acc.id, name: acc.name, locationId: String(acc.locationId || ''), modes: staffModes_(acc) },
+    event: ev,
     settings: settingsOut_(imgs),
     products: read_('products').filter(function (p) { return isTrue_(p.active); }).map(function (p) { return productOut_(p, imgs); }).sort(bySort_),
     locations: locationsOut_(),
     stock: stockMap_(),
     bundles: bundlesOut_().filter(function (b) { return b.active; }),
-    coupons: couponsOut_(),
-    giveaways: giveawaysOut_().filter(function (g) { return g.active; }),
-    sessions: sessionsOut_(),
+    coupons: evCoupons_(ev),
+    giveaways: evGiveaways_(ev).filter(function (g) { return g.active; }),
+    sessions: ev ? evSessions_(ev.id) : [],
     summary: summary_(acc),
   };
 }
@@ -214,8 +222,10 @@ function apiBootstrap(sid, device) {
 function apiSummary(sid) {
   const acc = staff_(sid);
   const st = settings_();
+  const ev = curEvent_();
   return { summary: summary_(acc), stock: stockMap_(), theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight,
-    coupons: couponsOut_(), giveaways: giveawaysOut_().filter(function (g) { return g.active; }),
+    event: ev, modes: staffModes_(acc), locations: locationsOut_(), outDests: st.outDests, inSources: st.inSources,
+    coupons: evCoupons_(ev), giveaways: evGiveaways_(ev).filter(function (g) { return g.active; }),
     live: { prEnabled: st.prEnabled, prNeedTo: st.prNeedTo, prReasons: st.prReasons, staffEdit: st.staffEdit } };
 }
 
@@ -226,7 +236,7 @@ function apiStockInfo(sid) {
     stock: stockMap_(),
     log: realLog_().slice(-40).reverse().map(function (l) {
       return { time: ms_(l.time), productId: String(l.productId), productName: String(l.productName), locationId: String(l.locationId), locationName: String(l.locationName),
-               delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason) };
+               delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason), op: String(l.op || ''), status: String(l.status || '') };
     }),
   };
 }
@@ -267,9 +277,13 @@ function apiRecordSale(sid, order) {
 /** 新增與修改訂單共用：計算價格、組合、場次、收款 */
 function buildOrder_(acc, order, st, base) {
   const pmap = indexBy_(read_('products'), 'id'), locs = indexBy_(read_('locations'), 'id');
-  const loc = locs[base ? base.locationId : order.locationId] || locs[acc.locationId];
+  const ev = base ? null : curEvent_();
+  // 展覽販售固定從活動的現場倉儲出貨
+  const loc = base ? (locs[base.locationId] || locs[acc.locationId]) : ((ev && ev.locationId && locs[ev.locationId]) || locs[order.locationId] || locs[acc.locationId]);
   if (!loc) throw new Error('找不到出貨倉儲，請在「我」重新選擇');
-  const sessions = sessionsOut_();
+  if (!base && !ev) throw new Error('目前沒有進行中的活動，請管理者在後台「活動」開始一個活動');
+  if (!base && staffModes_(acc).indexOf('sale') < 0) throw new Error('你沒有展覽販售的權限，請找管理者開啟');
+  const sessions = base ? sessionsOut_() : evSessions_(ev.id);
   const time = base ? base.time : (order.time ? new Date(order.time) : new Date());
   let sess = null;
   if (base) sess = sessions.filter(function (s) { return s.id === base.sessionId; })[0] || null;
@@ -294,7 +308,7 @@ function buildOrder_(acc, order, st, base) {
   if (hasPre && st.preorderContact && !customer && !phone) throw new Error('預購需要填寫客人姓名或電話');
   if (hasPre && st.preorderAddress && !address) throw new Error('預購需要填寫地址');
   const due = revenue + (st.preorderPaid ? preAmt : 0);
-  const cp = couponsFor_(order.coupons, base);
+  const cp = couponsFor_(order.coupons, base, base ? String(base.eventId || '') : ev.id);
   if (cp.amount > due) throw new Error('折扣券金額（NT$' + cp.amount + '）超過本次應收金額（NT$' + due + '）');
   const collected = due - cp.amount;
   const payment = String(order.payment || '');
@@ -323,6 +337,7 @@ function buildOrder_(acc, order, st, base) {
       confirmed: confirmed, confirmedBy: confirmed ? (noPay ? '（無需收款）' : acc.name) : '', confirmedAt: confirmed ? new Date() : '',
       transferLast3: last3, transferAccount: isTransfer ? String(order.transferAccount || '').slice(0, 80) : '',
       couponCount: cp.count, couponAmount: cp.amount, couponText: cp.text, couponJson: cp.count ? JSON.stringify(cp.map) : '',
+      eventId: base ? String(base.eventId || '') : String(ev.id),
     },
     items: function (orderId) {
       return pr.lines.map(function (l) {
@@ -502,6 +517,7 @@ function apiExportLog() {
 }
 function apiAdminData() {
   const me = admin_();
+  migrateV2_();
   const imgs = imageMap_();
   const orderCount = {};
   const orders = read_('orders').map(function (o) { orderCount[o.staffId] = (orderCount[o.staffId] || 0) + 1; return orderOut_(o); });
@@ -511,6 +527,8 @@ function apiAdminData() {
     products: read_('products').map(function (p) { return productOut_(p, imgs); }).sort(bySort_),
     locations: locationsOut_(),
     stock: stockMap_(),
+    events: eventsOut_(),
+    curEventId: (curEvent_() || {}).id || '',
     sessions: sessionsOut_(),
     bundles: bundlesOut_(),
     coupons: couponsOut_(),
@@ -523,7 +541,7 @@ function apiAdminData() {
     owner: ownerEmail_(),
     orders: orders,
     items: read_('items').map(itemOut_),
-    stockLog: realLog_().slice(-300).reverse().map(logOut_),
+    stockLog: realLog_().slice(-500).reverse().map(logOut_),
     feedback: fbRows_().map(feedbackOut_).reverse(),
     materials: listMaterials_(),
     qrs: qrsOut_(),
@@ -645,6 +663,9 @@ function apiSaveSession(s) {
   let row = s.id ? list.filter(function (x) { return String(x.id) === String(s.id); })[0] : null;
   const isNew = !row;
   if (isNew) row = { id: 'S' + newId_(), sort: list.length + 1 };
+  if (s.eventId !== undefined) row.eventId = String(s.eventId || '');
+  else if (isNew) row.eventId = (curEvent_() || {}).id || '';
+  if (row.eventId && !read_('events').some(function (e) { return String(e.id) === String(row.eventId); })) throw new Error('找不到這個活動');
   row.date = s.date; row.name = String(s.name || '').trim() || s.date; row.target = num_(s.target); row.note = String(s.note || '');
   row.start = /^\d{2}:\d{2}$/.test(String(s.start || '')) ? s.start : '00:00';
   row.end = /^\d{2}:\d{2}$/.test(String(s.end || '')) ? s.end : '23:59';
@@ -669,6 +690,11 @@ function apiSaveStaff(u) {
   const isNew = !row;
   if (isNew) row = { id: 'U' + newId_(), sort: list.length + 1, createdAt: new Date() };
   row.name = name; row.locationId = u.locationId || ''; row.active = u.active !== false;
+  if (u.modes !== undefined) {
+    const m = (Array.isArray(u.modes) ? u.modes : String(u.modes).split(',')).map(function (x) { return String(x).trim(); }).filter(function (x) { return MODES_.indexOf(x) >= 0; });
+    if (!m.length) throw new Error('請至少開放一種模式');
+    row.modes = m.join(',');
+  }
   if (isNew) append_('staff', [row]); else update_('staff', row);
   return String(row.id);
 }
@@ -705,11 +731,17 @@ function apiSaveLocation(l) {
   const isNew = !row;
   if (isNew) row = { id: 'L' + newId_(), sort: list.length + 1 };
   row.name = String(l.name).trim(); row.note = String(l.note || '');
+  if (l.type !== undefined) row.type = LOC_TYPES_.indexOf(String(l.type)) >= 0 ? String(l.type) : 'warehouse';
+  else if (isNew) row.type = 'warehouse';
+  if (l.active !== undefined) row.active = l.active !== false;
+  else if (isNew) row.active = true;
+  if (list.some(function (x) { return String(x.name) === row.name && String(x.id) !== String(row.id); })) throw new Error('已經有同名的倉儲');
   if (isNew) append_('locations', [row]); else update_('locations', row);
   return String(row.id);
 }
 function apiDeleteLocation(id) {
   admin_();
+  if (read_('events').some(function (e) { return String(e.locationId) === String(id); })) throw new Error('有活動使用這個倉儲當現場倉儲，請先修改活動，或改為「停用」。');
   if (read_('stock').some(function (s) { return String(s.locationId) === String(id) && num_(s.qty) !== 0; })) throw new Error('這個位置還有庫存，請先調撥或歸零再刪除。');
   deleteWhere_('stock', function (r) { return String(r.locationId) === String(id); });
   deleteWhere_('locations', function (r) { return String(r.id) === String(id); });
@@ -888,7 +920,7 @@ function staff_(sid) {
 }
 function staffOut_() {
   return read_('staff').map(function (u) { return { id: String(u.id), name: String(u.name), locationId: String(u.locationId || ''), active: isTrue_(u.active), sort: num_(u.sort),
-    uid: String(u.uid || ''), boundAt: u.boundAt instanceof Date ? u.boundAt.getTime() : 0, boundDevice: String(u.boundDevice || '') }; }).sort(bySort_);
+    uid: String(u.uid || ''), boundAt: u.boundAt instanceof Date ? u.boundAt.getTime() : 0, boundDevice: String(u.boundDevice || ''), modes: staffModes_(u) }; }).sort(bySort_);
 }
 
 function newId_() { return Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(); }
@@ -934,10 +966,11 @@ function productOut_(p, imgs) {
            unit: String(p.unit || ''), active: isTrue_(p.active), sort: num_(p.sort), safety: blank_(p.safety) ? '' : num_(p.safety), image: imgs[id] || '' };
 }
 function locationsOut_() {
-  return read_('locations').map(function (l) { return { id: String(l.id), name: String(l.name), note: String(l.note || ''), sort: num_(l.sort) }; }).sort(bySort_);
+  return read_('locations').map(function (l) { return { id: String(l.id), name: String(l.name), note: String(l.note || ''), sort: num_(l.sort),
+    type: LOC_TYPES_.indexOf(String(l.type)) >= 0 ? String(l.type) : 'warehouse', active: l.active === '' || l.active === undefined ? true : isTrue_(l.active) }; }).sort(bySort_);
 }
 function sessionsOut_() {
-  return read_('sessions').map(function (s) { return { id: String(s.id), date: dstr_(s.date), name: String(s.name), target: num_(s.target), note: String(s.note || ''), sort: num_(s.sort), start: tstr_(s.start) || '00:00', end: tstr_(s.end) || '23:59' }; })
+  return read_('sessions').map(function (s) { return { id: String(s.id), date: dstr_(s.date), name: String(s.name), target: num_(s.target), note: String(s.note || ''), sort: num_(s.sort), start: tstr_(s.start) || '00:00', end: tstr_(s.end) || '23:59', eventId: String(s.eventId || '') }; })
     .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start < b.start ? -1 : a.start > b.start ? 1 : a.sort - b.sort; });
 }
 function bundlesOut_() {
@@ -977,15 +1010,15 @@ function itemOut_(r) {
  * ============================================================ */
 function couponsOut_() {
   return read_('coupons').map(function (c) {
-    return { id: String(c.id), name: String(c.name), amount: num_(c.amount), maxPerOrder: num_(c.maxPerOrder), active: isTrue_(c.active), note: String(c.note || ''), sort: num_(c.sort) };
+    return { id: String(c.id), name: String(c.name), amount: num_(c.amount), maxPerOrder: num_(c.maxPerOrder), active: isTrue_(c.active), note: String(c.note || ''), sort: num_(c.sort), eventId: String(c.eventId || '') };
   }).sort(bySort_);
 }
 /** 結帳用的折扣券：{ 券ID: 張數 } → 張數、金額、文字。修改訂單時，原本用過、後來停用的券仍可保留 */
-function couponsFor_(req, base) {
+function couponsFor_(req, base, evId) {
   const out = { count: 0, amount: 0, text: '', map: {} };
   if (!req || typeof req !== 'object') return out;
   let prev = {}; try { prev = base && base.couponJson ? JSON.parse(base.couponJson) : {}; } catch (e) { prev = {}; }
-  const list = couponsOut_(), parts = [];
+  const list = couponsOut_().filter(function (c) { return !c.eventId || c.eventId === String(evId || '') || prev[c.id]; }), parts = [];
   Object.keys(req).forEach(function (id) {
     const n = Math.round(Number(req[id]) || 0);
     if (n <= 0) return;
@@ -1008,6 +1041,7 @@ function apiSaveCoupon(c) {
   if (isNew) row = { id: 'C' + newId_(), sort: list.length + 1, createdAt: new Date() };
   row.name = String(c.name).trim().slice(0, 40); row.amount = amount;
   row.maxPerOrder = Math.max(0, Math.round(Number(c.maxPerOrder) || 0)); row.active = c.active !== false; row.note = String(c.note || '').trim().slice(0, 200);
+  if (c.eventId !== undefined) row.eventId = String(c.eventId || ''); else if (isNew) row.eventId = (curEvent_() || {}).id || '';
   if (isNew) append_('coupons', [row]); else update_('coupons', row);
   return String(row.id);
 }
@@ -1020,7 +1054,7 @@ function apiDeleteCoupon(id) {
 function giveawaysOut_() {
   return read_('giveaways').map(function (g) {
     return { id: String(g.id), name: String(g.name), productIds: String(g.productIds || '').split(',').map(function (x) { return x.trim(); }).filter(String),
-             dailyLimit: num_(g.dailyLimit), totalLimit: num_(g.totalLimit), active: isTrue_(g.active), note: String(g.note || ''), sort: num_(g.sort) };
+             dailyLimit: num_(g.dailyLimit), totalLimit: num_(g.totalLimit), active: isTrue_(g.active), note: String(g.note || ''), sort: num_(g.sort), eventId: String(g.eventId || '') };
   }).sort(bySort_);
 }
 function apiSaveGiveaway(g) {
@@ -1033,6 +1067,7 @@ function apiSaveGiveaway(g) {
   row.name = String(g.name).trim().slice(0, 40); row.productIds = (g.productIds || []).join(',');
   row.dailyLimit = Math.max(0, Math.round(Number(g.dailyLimit) || 0)); row.totalLimit = Math.max(0, Math.round(Number(g.totalLimit) || 0));
   row.active = g.active !== false; row.note = String(g.note || '').trim().slice(0, 200);
+  if (g.eventId !== undefined) row.eventId = String(g.eventId || ''); else if (isNew) row.eventId = (curEvent_() || {}).id || '';
   if (isNew) append_('giveaways', [row]); else update_('giveaways', row);
   return String(row.id);
 }
@@ -1048,7 +1083,7 @@ function giftsOut_() {
     return { ref: String(l.ref), time: ms_(l.time), date: l.time instanceof Date ? dfmt_(l.time) : '', promoId: String(l.promoId), promoName: String(l.promoName),
              productId: String(l.productId), productName: String(l.productName), qty: num_(l.qty), locationId: String(l.locationId), locationName: String(l.locationName),
              staffId: String(l.staffId), staffName: String(l.staffName), sessionId: String(l.sessionId || ''), winner: String(l.winner || ''), note: String(l.note || ''),
-             status: String(l.status || '正常') };
+             status: String(l.status || '正常'), eventId: String(l.eventId || '') };
   }).reverse();
 }
 /** 每個贈品活動的今日／累計已送數量（不含作廢） */
@@ -1067,7 +1102,8 @@ function apiRecordGift(sid, g) {
   try {
     g = g || {};
     const gv = giveawaysOut_().filter(function (x) { return x.id === String(g.giveawayId); })[0];
-    if (!gv || !gv.active) throw new Error('這個贈品活動已停用，請重新整理');
+    const ev = curEvent_();
+    if (!gv || !gv.active || (gv.eventId && (!ev || gv.eventId !== ev.id))) throw new Error('這個贈品活動已停用，請重新整理');
     const p = read_('products').filter(function (x) { return String(x.id) === String(g.productId); })[0];
     if (!p) throw new Error('請選擇贈送的品項');
     if (gv.productIds.length && gv.productIds.indexOf(String(p.id)) < 0) throw new Error('這個品項不在本活動的贈品範圍內');
@@ -1076,12 +1112,12 @@ function apiRecordGift(sid, g) {
     const use = giftUsage_()[gv.id] || { today: 0, total: 0 };
     if (gv.dailyLimit > 0 && use.today + qty > gv.dailyLimit) throw new Error('超過今日上限：今天已送 ' + use.today + '，上限 ' + gv.dailyLimit + '（還可送 ' + Math.max(0, gv.dailyLimit - use.today) + '）');
     if (gv.totalLimit > 0 && use.total + qty > gv.totalLimit) throw new Error('超過總上限：累計已送 ' + use.total + '，上限 ' + gv.totalLimit + '（還可送 ' + Math.max(0, gv.totalLimit - use.total) + '）');
-    const locs = indexBy_(read_('locations'), 'id'), loc = locs[g.locationId] || locs[acc.locationId];
+    const locs = indexBy_(read_('locations'), 'id'), loc = (ev && ev.locationId && locs[ev.locationId]) || locs[g.locationId] || locs[acc.locationId];
     if (!loc) throw new Error('找不到出貨倉儲，請在「我」重新選擇');
-    const st = settings_(), now = new Date(), sess = currentSession_(sessionsOut_(), now, st);
+    const st = settings_(), now = new Date(), sess = currentSession_(evSessions_(ev ? ev.id : ''), now, st);
     const ref = 'GF-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
     applyStock_([{ productId: String(p.id), locationId: String(loc.id), delta: -qty, reason: '抽獎贈品：' + gv.name + '（' + acc.name + '）', ref: ref,
-      meta: { kind: 'gift', promoId: gv.id, promoName: gv.name, qty: qty, staffId: acc.id, staffName: acc.name, sessionId: sess ? sess.id : '',
+      meta: { eventId: ev ? ev.id : '', kind: 'gift', promoId: gv.id, promoName: gv.name, qty: qty, staffId: acc.id, staffName: acc.name, sessionId: sess ? sess.id : '',
               winner: String(g.winner || '').trim().slice(0, 60), note: String(g.note || '').trim().slice(0, 120), status: '正常' } }]);
     return { ref: ref, summary: summary_(acc), stock: stockMap_() };
   } finally { lock.releaseLock(); }
@@ -1119,14 +1155,15 @@ function claimsOut_() {
   return read_('claims').map(function (c) {
     return { id: String(c.id), no: num_(c.no), time: ms_(c.time), upTo: String(c.upTo || ''), orderIds: String(c.orderIds || '').split(',').filter(String),
              count: num_(c.count), amount: num_(c.amount), status: String(c.status || '已請款'), note: String(c.note || ''), createdBy: String(c.createdBy || ''),
-             receivedAt: ms_(c.receivedAt), receivedAmount: num_(c.receivedAmount), receivedBy: String(c.receivedBy || ''), receivedNote: String(c.receivedNote || '') };
+             receivedAt: ms_(c.receivedAt), receivedAmount: num_(c.receivedAmount), receivedBy: String(c.receivedBy || ''), receivedNote: String(c.receivedNote || ''), eventId: String(c.eventId || '') };
   }).sort(function (a, b) { return a.no - b.no; });
 }
 /** 已確認收款、有用折扣券、還沒放進任何請款單的訂單（只算到 upTo 那天） */
-function unclaimedCouponOrders_(upTo) {
+function unclaimedCouponOrders_(upTo, evId) {
   const claimed = {}; claimsOut_().forEach(function (c) { c.orderIds.forEach(function (id) { claimed[id] = true; }); });
   return read_('orders').filter(function (o) {
-    return counted_(o) && num_(o.couponAmount) > 0 && !claimed[String(o.orderId)] && o.time instanceof Date && (!upTo || dfmt_(o.time) <= upTo);
+    return counted_(o) && num_(o.couponAmount) > 0 && !claimed[String(o.orderId)] && o.time instanceof Date && (!upTo || dfmt_(o.time) <= upTo)
+      && (evId === undefined || evId === null || String(o.eventId || '') === String(evId));
   });
 }
 function apiCreateClaim(c) {
@@ -1135,7 +1172,8 @@ function apiCreateClaim(c) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const upTo = /^\d{4}-\d{2}-\d{2}$/.test(String(c.upTo || '')) ? String(c.upTo) : today_();
-    const os = unclaimedCouponOrders_(upTo);
+    const evId = c.eventId === undefined ? undefined : String(c.eventId || '');
+    const os = unclaimedCouponOrders_(upTo, evId);
     if (!os.length) throw new Error('沒有需要請款的折扣券');
     const count = os.reduce(function (a, o) { return a + num_(o.couponCount); }, 0), amount = os.reduce(function (a, o) { return a + num_(o.couponAmount); }, 0);
     // 二次確認時畫面上看到的金額，要和實際建立的一致（中間有人新增或作廢訂單就請重新確認）
@@ -1143,7 +1181,7 @@ function apiCreateClaim(c) {
     const list = read_('claims'), no = list.reduce(function (a, x) { return Math.max(a, num_(x.no)); }, 0) + 1;
     const row = { id: 'CL' + newId_(), no: no, time: new Date(), upTo: upTo, orderIds: os.map(function (o) { return String(o.orderId); }).join(','),
                   count: count, amount: amount, status: '已請款', note: String(c.note || '').trim().slice(0, 200), createdBy: me,
-                  receivedAt: '', receivedAmount: '', receivedBy: '', receivedNote: '' };
+                  receivedAt: '', receivedAmount: '', receivedBy: '', receivedNote: '', eventId: evId || '' };
     append_('claims', [row]);
     return { id: row.id, no: no, count: count, amount: amount };
   } finally { lock.releaseLock(); }
@@ -1174,7 +1212,7 @@ function prOut_() {
   return prRows_().map(function (l) {
     return { ref: String(l.ref), time: ms_(l.time), date: l.time instanceof Date ? dfmt_(l.time) : '', productId: String(l.productId), productName: String(l.productName),
              qty: num_(l.qty), value: num_(l.value), locationId: String(l.locationId), locationName: String(l.locationName), staffId: String(l.staffId), staffName: String(l.staffName),
-             sessionId: String(l.sessionId || ''), to: String(l.winner || ''), reason: String(l.promoName || ''), note: String(l.note || ''), status: String(l.status || '正常') };
+             sessionId: String(l.sessionId || ''), to: String(l.winner || ''), reason: String(l.promoName || ''), note: String(l.note || ''), status: String(l.status || '正常'), eventId: String(l.eventId || '') };
   }).reverse();
 }
 function prUsage_() {
@@ -1199,14 +1237,14 @@ function apiRecordPr(sid, g) {
     const to = String(g.to || '').trim().slice(0, 60);
     if (st.prNeedTo && !to) throw new Error('請填寫送給誰');
     const reason = String(g.reason || '').trim().slice(0, 30);
-    const locs = indexBy_(read_('locations'), 'id'), loc = locs[g.locationId] || locs[acc.locationId];
+    const ev = curEvent_(), locs = indexBy_(read_('locations'), 'id'), loc = (ev && ev.locationId && locs[ev.locationId]) || locs[g.locationId] || locs[acc.locationId];
     if (!loc) throw new Error('找不到出貨倉儲，請在「我」重新選擇');
-    const now = new Date(), sess = currentSession_(sessionsOut_(), now, st);
+    const now = new Date(), sess = currentSession_(evSessions_(ev ? ev.id : ''), now, st);
     const ref = 'PR-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
     applyStock_(pids.map(function (pid) {
       const p = pmap[pid], q = merged[pid];
       return { productId: pid, locationId: String(loc.id), delta: -q, reason: '公關贈送' + (to ? '：' + to : '') + '（' + acc.name + '）', ref: ref,
-        meta: { kind: 'pr', promoName: reason, qty: q, value: num_(p.price) * q, staffId: acc.id, staffName: acc.name, sessionId: sess ? sess.id : '',
+        meta: { kind: 'pr', eventId: ev ? ev.id : '', promoName: reason, qty: q, value: num_(p.price) * q, staffId: acc.id, staffName: acc.name, sessionId: sess ? sess.id : '',
                 winner: to, note: String(g.note || '').trim().slice(0, 120), status: '正常' } };
     }));
     return { ref: ref, summary: summary_(acc), stock: stockMap_() };
@@ -1246,11 +1284,12 @@ function apiVoidPr(ref) {
  * ============================================================ */
 function realLog_() { return read_('stockLog').filter(function (l) { return l.kind !== 'fb'; }); }
 /** 後台、手動調整的紀錄才能改數量；銷售、贈品、送禮的數量要回到原本的紀錄修改 */
-function logEditable_(l) { return (l.ref === '後台' || l.ref === '調撥') && !l.kind && l.status !== '作廢'; }
+function logEditable_(l) { return (l.ref === '後台' || l.ref === '調撥' || l.ref === '日常') && !l.kind && l.status !== '作廢'; }
 function logOut_(l) {
   return { row: String(l._row), time: ms_(l.time), productId: String(l.productId || ''), productName: String(l.productName), locationId: String(l.locationId || ''), locationName: String(l.locationName),
            delta: num_(l.delta), balance: num_(l.balance), reason: String(l.reason), ref: String(l.ref || ''), kind: String(l.kind || ''), status: String(l.status || ''),
-           origDelta: l.origDelta === '' || l.origDelta == null ? null : num_(l.origDelta), editedBy: String(l.editedBy || ''), editedAt: ms_(l.editedAt), qtyEditable: logEditable_(l) };
+           origDelta: l.origDelta === '' || l.origDelta == null ? null : num_(l.origDelta), editedBy: String(l.editedBy || ''), editedAt: ms_(l.editedAt), qtyEditable: logEditable_(l),
+           op: String(l.op || ''), dest: String(l.dest || ''), partner: String(l.partner || ''), docId: String(l.docId || ''), staffName: String(l.staffName || ''), note: String(l.note || ''), eventId: String(l.eventId || '') };
 }
 function transferPair_(all, l) {
   return all.filter(function (r) {
@@ -1365,8 +1404,259 @@ function apiHandleFeedback(row, h) {
   return true;
 }
 
+/* ============================================================
+ * 2.0：活動（每個活動有自己的場次、折扣券、贈品、目標、現場倉儲）
+ * ============================================================ */
+const EV_STATUS_ = ['planned', 'active', 'ended'];
+function eventsOut_() {
+  return read_('events').map(function (e) {
+    return { id: String(e.id), name: String(e.name), note: String(e.note || ''), start: dstr_(e.start), end: dstr_(e.end), locationId: String(e.locationId || ''),
+             target: num_(e.target), status: EV_STATUS_.indexOf(String(e.status)) >= 0 ? String(e.status) : 'planned', sort: num_(e.sort),
+             createdAt: ms_(e.createdAt), endedAt: ms_(e.endedAt) };
+  }).sort(function (a, b) {
+    const ra = a.status === 'active' ? 0 : a.status === 'planned' ? 1 : 2, rb = b.status === 'active' ? 0 : b.status === 'planned' ? 1 : 2;
+    if (ra !== rb) return ra - rb;
+    return (b.start || '') < (a.start || '') ? -1 : (b.start || '') > (a.start || '') ? 1 : b.createdAt - a.createdAt;
+  });
+}
+/** 進行中的活動；還沒升級 2.0（沒有任何活動）時，用舊的設定當成一個活動 */
+function curEvent_() {
+  const evs = eventsOut_();
+  const a = evs.filter(function (e) { return e.status === 'active'; })[0];
+  if (a) return a;
+  const st = settings_();
+  if (!evs.length && !st.v2) return { id: '', name: String(st.eventName || ''), note: String(st.eventNote || ''), start: '', end: '', locationId: '', target: num_(st.totalTarget), status: 'active', legacy: true };
+  return null;
+}
+function evSessions_(evId) { return sessionsOut_().filter(function (s) { return s.eventId === String(evId || ''); }); }
+function evTarget_(ev, sessions) { return num_(ev && ev.target) || sessions.reduce(function (a, s) { return a + s.target; }, 0); }
+function evCoupons_(ev) { const id = ev ? ev.id : null; return couponsOut_().filter(function (c) { return !c.eventId || (id !== null && c.eventId === id); }); }
+function evGiveaways_(ev) { const id = ev ? ev.id : null; return giveawaysOut_().filter(function (g) { return !g.eventId || (id !== null && g.eventId === id); }); }
+
+function apiSaveEvent(e) {
+  admin_();
+  e = e || {};
+  const name = String(e.name || '').trim().slice(0, 60);
+  if (!name) throw new Error('請輸入活動名稱');
+  const dre = /^\d{4}-\d{2}-\d{2}$/;
+  const start = dre.test(String(e.start || '')) ? String(e.start) : '', end = dre.test(String(e.end || '')) ? String(e.end) : '';
+  if (start && end && end < start) throw new Error('結束日期不能早於開始日期');
+  const locId = String(e.locationId || '');
+  if (locId && !read_('locations').some(function (l) { return String(l.id) === locId; })) throw new Error('找不到這個倉儲');
+  const list = read_('events');
+  let row = e.id ? list.filter(function (x) { return String(x.id) === String(e.id); })[0] : null;
+  const isNew = !row;
+  if (isNew) row = { id: 'E' + newId_(), sort: list.length + 1, createdAt: new Date(), status: 'planned', endedAt: '' };
+  row.name = name; row.note = String(e.note || '').trim().slice(0, 200); row.start = start; row.end = end; row.locationId = locId;
+  row.target = Math.max(0, Math.round(Number(e.target) || 0));
+  if (isNew) append_('events', [row]); else update_('events', row);
+  // 複製其他活動的折扣券、贈品設定（只在新增時）
+  if (isNew && e.copyFrom) {
+    const from = String(e.copyFrom);
+    couponsOut_().filter(function (c) { return c.eventId === from; }).forEach(function (c, i) {
+      append_('coupons', [{ id: 'C' + newId_() + i, name: c.name, amount: c.amount, maxPerOrder: c.maxPerOrder, active: c.active, note: c.note, sort: c.sort, createdAt: new Date(), eventId: row.id }]);
+    });
+    giveawaysOut_().filter(function (g) { return g.eventId === from; }).forEach(function (g, i) {
+      append_('giveaways', [{ id: 'G' + newId_() + i, name: g.name, productIds: g.productIds.join(','), dailyLimit: g.dailyLimit, totalLimit: g.totalLimit, active: g.active, note: g.note, sort: g.sort, createdAt: new Date(), eventId: row.id }]);
+    });
+  }
+  return String(row.id);
+}
+/** 開始／結束活動。同一時間只有一個進行中的活動：開始新的會把原本進行中的結束 */
+function apiSetEventStatus(id, status) {
+  admin_();
+  if (EV_STATUS_.indexOf(String(status)) < 0) throw new Error('狀態不正確');
+  const list = read_('events'), row = list.filter(function (x) { return String(x.id) === String(id); })[0];
+  if (!row) throw new Error('找不到這個活動');
+  if (status === 'active') {
+    if (!row.locationId) throw new Error('請先設定這個活動的現場倉儲');
+    list.forEach(function (x) { if (String(x.id) !== String(id) && x.status === 'active') { x.status = 'ended'; x.endedAt = new Date(); update_('events', x); } });
+  }
+  row.status = status; row.endedAt = status === 'ended' ? new Date() : '';
+  update_('events', row);
+  return true;
+}
+function apiDeleteEvent(id) {
+  admin_();
+  id = String(id || '');
+  if (read_('orders').some(function (o) { return String(o.eventId) === id; })) throw new Error('這個活動已有訂單，不能刪除；可以改為「已結束」。');
+  if (read_('stockLog').some(function (l) { return String(l.eventId) === id && (l.kind === 'gift' || l.kind === 'pr'); })) throw new Error('這個活動已有贈品或公關贈送紀錄，不能刪除；可以改為「已結束」。');
+  ['sessions', 'coupons', 'giveaways'].forEach(function (k) { deleteWhere_(k, function (r) { return String(r.eventId) === id; }); });
+  deleteWhere_('events', function (r) { return String(r.id) === id; });
+  return true;
+}
+
+/** 升級 2.0：把舊的單一活動設定轉成第一個活動，資料全部保留。只執行一次 */
+function migrateV2_() {
+  const st = settings_();
+  if (st.v2) return false;
+  const now = new Date(), orders = read_('orders'), sess = read_('sessions');
+  let evId = '';
+  if (!read_('events').length) {
+    const sDates = sess.map(function (x) { return dstr_(x.date); }).filter(String);
+    const oDates = orders.filter(function (o) { return o.time instanceof Date; }).map(function (o) { return dfmt_(o.time); });
+    const all = sDates.concat(oDates).sort();
+    const cnt = {}; orders.forEach(function (o) { const l = String(o.locationId || ''); if (l) cnt[l] = (cnt[l] || 0) + 1; });
+    const loc = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0] || String(st.defaultLocationId || '');
+    const hasLoc = read_('locations').some(function (l) { return String(l.id) === loc; });
+    const end = all[all.length - 1] || '';
+    // 還沒開賣（沒有訂單）或場次還沒結束：維持進行中；已經賣完結束的：標成已結束
+    const status = !orders.length || (end && end >= today_()) ? 'active' : 'ended';
+    if (sess.length || orders.length || read_('coupons').length || read_('giveaways').length || st.eventName) {
+      evId = 'E' + newId_();
+      append_('events', [{ id: evId, name: String(st.eventName || 'VG house'), note: String(st.eventNote || ''), start: all[0] || '', end: end, locationId: hasLoc ? loc : '',
+        target: num_(st.totalTarget), status: status, sort: 1, createdAt: now, endedAt: status === 'ended' ? now : '' }]);
+    }
+  }
+  if (evId) {
+    ['sessions', 'coupons', 'giveaways', 'claims', 'orders'].forEach(function (k) {
+      read_(k).forEach(function (r) { if (!r.eventId) setCell_(k, r._row, 'eventId', evId); });
+    });
+    read_('stockLog').forEach(function (l) { if ((l.kind === 'gift' || l.kind === 'pr') && !l.eventId) setCell_('stockLog', l._row, 'eventId', evId); });
+  }
+  // 2.0 的三個倉儲：竝凱（彰化生產）、沿岸（販售倉儲）、川兀（展覽倉儲）。已經有同名的就不重複建立
+  const names = read_('locations').map(function (l) { return String(l.name); });
+  [['竝凱', 'production', '彰化生產'], ['沿岸', 'warehouse', '販售倉儲'], ['川兀', 'warehouse', '展覽倉儲']].forEach(function (x, i) {
+    if (names.indexOf(x[0]) < 0) append_('locations', [{ id: 'L' + newId_() + i, name: x[0], note: x[2], type: x[1], active: true, sort: 100 + i }]);
+  });
+  const sold = {}; orders.forEach(function (o) { sold[String(o.locationId)] = true; });
+  read_('locations').forEach(function (l) {
+    if (!l.type) setCell_('locations', l._row, 'type', sold[String(l.id)] ? 'event' : 'warehouse');
+    if (l.active === '' || l.active === undefined) setCell_('locations', l._row, 'active', true);
+  });
+  writeSettings_({ v2: true });
+  return true;
+}
+
+/* ============================================================
+ * 2.0：日常管理（入庫、出庫、調撥、盤點）
+ * 紀錄存在庫存異動：op = in／out／move／count，同一次作業的多個品項共用 docId
+ * ============================================================ */
+function staffModes_(u) {
+  const m = String((u && u.modes) || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return MODES_.indexOf(x) >= 0; });
+  return m.length ? m : MODES_.slice();
+}
+function opLines_(lines, isCount) {
+  const pmap = indexBy_(read_('products'), 'id'), merged = {}, order = [];
+  (lines || []).forEach(function (l) {
+    if (l.qty === '' || l.qty === null || l.qty === undefined) return;
+    const q = Math.round(Number(l.qty));
+    if (isNaN(q) || q < 0 || (!isCount && q === 0)) return;
+    if (!pmap[l.productId]) throw new Error('找不到品項：' + l.productId);
+    if (merged[l.productId] === undefined) order.push(String(l.productId));
+    merged[l.productId] = isCount ? q : (merged[l.productId] || 0) + q;
+  });
+  if (!order.length) throw new Error(isCount ? '請輸入盤點的數量' : '請至少輸入一個品項的數量');
+  return order.map(function (pid) { return { productId: pid, qty: merged[pid] }; });
+}
+const OP_NAMES_ = { in: '入庫', out: '出庫', move: '調撥', count: '盤點' };
+function apiStockOp(sid, op) {
+  const acc = staff_(sid);
+  if (staffModes_(acc).indexOf('daily') < 0) throw new Error('你沒有日常管理的權限，請找管理者開啟');
+  return stockOp_(op, acc.name, acc.id);
+}
+function apiAdminStockOp(op) { const me = admin_(); return stockOp_(op, me, ''); }
+function stockOp_(op, who, staffId) {
+  op = op || {};
+  const type = String(op.type || '');
+  if (!OP_NAMES_[type]) throw new Error('不支援的操作');
+  const locs = indexBy_(read_('locations'), 'id'), loc = locs[op.locationId];
+  if (!loc) throw new Error('請選擇倉儲');
+  const lines = opLines_(op.lines, type === 'count');
+  const note = String(op.note || '').trim().slice(0, 120), partner = String(op.partner || '').trim().slice(0, 60);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const now = new Date();
+    const docId = { in: 'IN', out: 'OUT', move: 'MV', count: 'CT' }[type] + '-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
+    const meta = { op: type, docId: docId, staffId: staffId, staffName: who, note: note, partner: partner };
+    const W = '（' + who + '）', P = partner ? '／' + partner : '';
+    let changes = [];
+    if (type === 'in') {
+      const src = String(op.source || '').trim().slice(0, 20) || '入庫';
+      meta.dest = src;
+      changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), delta: l.qty, reason: '入庫：' + src + P + W, ref: '日常', meta: meta }; });
+    } else if (type === 'out') {
+      const dest = String(op.dest || '').trim().slice(0, 20);
+      if (!dest) throw new Error('請選擇出庫去向');
+      meta.dest = dest;
+      changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), delta: -l.qty, reason: '出庫：' + dest + P + W, ref: '日常', meta: meta }; });
+    } else if (type === 'move') {
+      const to = locs[op.toLocationId];
+      if (!to) throw new Error('請選擇調撥到哪個倉儲');
+      if (String(to.id) === String(loc.id)) throw new Error('來源與目的地相同');
+      meta.dest = String(to.name);
+      lines.forEach(function (l) {
+        changes.push({ productId: l.productId, locationId: String(loc.id), delta: -l.qty, reason: '調撥出 → ' + to.name + W, ref: '調撥', meta: meta });
+        changes.push({ productId: l.productId, locationId: String(to.id), delta: l.qty, reason: '調撥入 ← ' + loc.name + W, ref: '調撥', meta: meta });
+      });
+    } else {
+      meta.dest = '盤點';
+      changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), set: l.qty, reason: '盤點' + W, ref: '日常', meta: meta }; });
+    }
+    applyStock_(changes);
+    return { docId: docId, stock: stockMap_() };
+  } finally { lock.releaseLock(); }
+}
+/** 把庫存異動依單號整理成一筆一筆的作業 */
+function opDocs_(filter, limit) {
+  const by = {}, list = [];
+  realLog_().forEach(function (l) {
+    if (!l.op || !l.docId || (filter && !filter(l))) return;
+    let d = by[l.docId];
+    if (!d) {
+      d = by[l.docId] = { docId: String(l.docId), op: String(l.op), time: ms_(l.time), dest: String(l.dest || ''), partner: String(l.partner || ''), note: String(l.note || ''),
+                          staffId: String(l.staffId || ''), staffName: String(l.staffName || ''), status: '正常', lines: [], locationId: '', locationName: '', toId: '', toName: '' };
+      list.push(d);
+    }
+    if (l.status === '作廢') d.status = '作廢';
+    const out = l.op === 'move' && String(l.reason).indexOf('調撥入') === 0 ? false : true;
+    if (l.op === 'move' && !out) { d.toId = String(l.locationId); d.toName = String(l.locationName); return; }
+    d.locationId = String(l.locationId); d.locationName = String(l.locationName);
+    const delta = l.status === '作廢' && l.origDelta !== '' && l.origDelta != null ? num_(l.origDelta) : num_(l.delta);
+    const bal = l.status === '作廢' ? num_(l.balance) + delta : num_(l.balance);
+    d.lines.push({ productId: String(l.productId), productName: String(l.productName), delta: delta, balance: bal, qty: l.op === 'count' ? bal : Math.abs(delta) });
+  });
+  return list.reverse().slice(0, limit || 100);
+}
+function apiMyStockOps(sid) {
+  const acc = staff_(sid);
+  return opDocs_(function (l) { return String(l.staffId) === acc.id; }, 40);
+}
+/** 作廢一筆作業：把數量退回庫存，紀錄標成作廢（保留原本的數字） */
+function voidOpDoc_(docId, who) {
+  const rows = realLog_().filter(function (l) { return String(l.docId) === String(docId) && l.op && l.status !== '作廢'; });
+  if (!rows.length) throw new Error('找不到可作廢的紀錄');
+  const stock = read_('stock'), now = new Date();
+  rows.forEach(function (r) {
+    const d = num_(r.delta);
+    if (d) {
+      const s = stock.filter(function (y) { return String(y.productId) === String(r.productId) && String(y.locationId) === String(r.locationId); })[0];
+      if (s) { s.qty = num_(s.qty) - d; s.updatedAt = now; update_('stock', s); }
+      else append_('stock', [{ productId: r.productId, locationId: r.locationId, qty: -d, updatedAt: now }]);
+    }
+    if (r.origDelta === '' || r.origDelta == null) r.origDelta = d;
+    r.delta = 0; r.balance = num_(r.balance) - d; r.status = '作廢'; r.editedBy = who; r.editedAt = now;
+    update_('stockLog', r);
+  });
+  return rows.length;
+}
+function apiVoidMyStockOp(sid, docId) {
+  const acc = staff_(sid);
+  const rows = realLog_().filter(function (l) { return String(l.docId) === String(docId) && l.op; });
+  if (!rows.length) throw new Error('找不到這筆紀錄');
+  if (rows.some(function (l) { return String(l.staffId) !== acc.id; })) throw new Error('只能作廢自己登記的紀錄');
+  if (!(rows[0].time instanceof Date) || dfmt_(rows[0].time) !== today_()) throw new Error('只能作廢今天的紀錄；之前的請找管理者在後台修改');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { voidOpDoc_(docId, acc.name); return { stock: stockMap_() }; } finally { lock.releaseLock(); }
+}
+function apiVoidStockOp(docId) {
+  const me = admin_();
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { voidOpDoc_(docId, me); return true; } finally { lock.releaseLock(); }
+}
+
 function summary_(acc) {
-  const t = today_(), st = settings_(), sessions = sessionsOut_();
+  const t = today_(), st = settings_(), ev = curEvent_(), sessions = ev ? evSessions_(ev.id) : [];
   const okIds = {}; read_('orders').forEach(function (o) { if (counted_(o)) okIds[String(o.orderId)] = true; });
   const items = read_('items').filter(function (i) { return i.status !== '作廢' && okIds[String(i.orderId)]; });
   const bySess = {}, preBySess = {};
@@ -1385,7 +1675,7 @@ function summary_(acc) {
     if (ok) ao++;
     if (String(o.staffId) === String(acc.id)) { if (ok) { mo++; mr += num_(o.total); } else mu++; }
   });
-  const target = num_(st.totalTarget) || sessions.reduce(function (a, s) { return a + s.target; }, 0);
+  const target = evTarget_(ev, sessions);
   return {
     gifts: giftUsage_(),
     pr: prUsage_(),
@@ -1393,7 +1683,7 @@ function summary_(acc) {
     session: currentSession_(sessions, new Date(), st),
     today: { units: tu, revenue: tr, pre: tp, orders: ao, myOrders: mo, myRevenue: mr, myUnconfirmed: mu },
     event: {
-      name: st.eventName, target: target,
+      id: ev ? ev.id : '', name: ev ? ev.name : '', target: target,
       units: sessions.reduce(function (a, s) { return a + (bySess[s.id] || 0); }, 0),
       pre: sessions.reduce(function (a, s) { return a + (preBySess[s.id] || 0); }, 0),
       sessions: sessions.map(function (s) { return { id: s.id, date: s.date, name: s.name, target: s.target, units: bySess[s.id] || 0 }; }),
@@ -1842,6 +2132,19 @@ html.mlock{overflow:hidden}
 .minibars .tg{position:absolute;left:-5px;right:-5px;border-top:1px dashed var(--ink)}
 .mlabels{display:flex;gap:10px;margin-top:8px}.mlabels span{flex:1;text-align:center}
 .cline{padding:16px 0;border-bottom:1px solid var(--line)}
+.evbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 6px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.evbar select.inp{width:auto;min-width:220px;min-height:38px;padding:6px 10px;font-size:14px}
+table.evt tr.cur td{background:var(--soft)}
+.modesw{display:grid;grid-template-columns:1fr 1fr;margin:10px 18px 0;border:1px solid var(--line2)}
+.modesw button{border:0;background:var(--surf);min-height:42px;font-size:14px;font-weight:500;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+.modesw button small{font:500 10px/1.2 var(--mono);color:var(--ink3);margin-top:2px}
+.modesw button.on{background:var(--ink);color:var(--on-ink)}.modesw button.on small{color:inherit;opacity:.7}
+.opgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 18px 22px}
+.opbtn{border:1px solid var(--ink);background:var(--surf);text-align:left;padding:16px 14px;display:flex;flex-direction:column;gap:4px;min-height:84px}
+.opbtn b{font-size:18px;font-weight:500}.opbtn span{font-size:12px;color:var(--ink2)}
+.opbtn:active{background:var(--soft)}
+.step input.opn{width:64px;height:40px;border:0;border-inline:1px solid var(--line2);text-align:center;background:var(--surf);font-size:16px;font-weight:500}
+.step input.opn:focus{outline:none;background:var(--soft)}
 .cline .top{display:flex;align-items:baseline;gap:10px}
 .cline .nm{font-weight:500;flex:1;font-size:16px}
 .cline .ctl{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
@@ -2187,6 +2490,7 @@ const ICON = {
   chart: I('<path d="M5 20V11M12 20V4M19 20v-6M3 20.5h18"/>'),
   box: I('<path d="M3 7.5l9-4.5 9 4.5v9l-9 4.5-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>'),
   user: I('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+  list: I('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
 };
 
 let lbN = 0;
@@ -2393,11 +2697,11 @@ function headerHTML(st, name) {
 }
 function heroHTML({ st, sess, sold, target, locName, today, next }) {
   const d = new Date(today ? today + 'T12:00:00' : Date.now());
-  const p = pct(sold, target);
+  const p = pct(sold, target), evName = (M.data && M.data.event ? M.data.event.name : st.eventName) || '';
   return `<section class="hero">
     <div class="top"><span class="lab">今天 · ${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）</span>${sess ? '<span class="tag ok">進行中</span>' : '<span class="tag">一般銷售</span>'}</div>
-    <h1>${esc(sess ? sess.name : (st.eventName || st.appName || '-ish'))}</h1>
-    <div class="sub">${esc([sess ? st.eventName : '', sess && st.autoSession ? sess.start + '–' + sess.end : '', locName ? '從「' + locName + '」出貨' : ''].filter(Boolean).join(' · '))}</div>
+    <h1>${esc(sess ? sess.name : (evName || st.appName || '-ish'))}</h1>
+    <div class="sub">${esc([sess ? evName : '', sess && st.autoSession ? sess.start + '–' + sess.end : '', locName ? '從「' + locName + '」出貨' : ''].filter(Boolean).join(' · '))}</div>
     ${next ? `<div class="sub" style="margin-top:4px">下一場 ${esc(next.start)} · ${esc(next.name)}</div>` : ''}
     ${st.announcement ? `<div class="ann">${esc(st.announcement)}</div>` : ''}
     <div class="prog"><div class="nums"><span class="big n">${fmtN(sold)}</span><span class="muted n">${target ? '/ ' + fmtN(target) + ' ' : ''}${esc(st.unit)}</span>${target ? `<span class="pc n">${p}%</span>` : ''}</div>${target ? `<div class="bar thick"><i style="width:${Math.min(100, p)}%"></i></div>` : ''}</div>
@@ -2497,6 +2801,10 @@ async function bootSell() {
   const lid = store.get('loc');
   const ok = id => d.locations.some(l => l.id === id);
   M.loc = ok(lid) ? lid : ok(d.user.locationId) ? d.user.locationId : ok(st.defaultLocationId) ? st.defaultLocationId : (d.locations[0] || {}).id;
+  if (d.event && ok(d.event.locationId)) M.loc = d.event.locationId; // 展覽販售固定從活動的現場倉儲出貨
+  M.mode = pickMode(M.mode);
+  if (M.mode === 'daily' && !['inv', 'ops', 'intro', 'me'].includes(M.tab)) M.tab = 'inv';
+  if (M.mode === 'sale' && !['sell', 'intro', 'stock', 'me'].includes(M.tab)) M.tab = 'sell';
   const ss = store.get('sess');
   M.sessSel = ss && ss.date === d.summary.date ? ss.v : 'auto';
   M.pending = store.get('pending', []);
@@ -2522,19 +2830,28 @@ const cartQty = pid => M.cart.filter(l => l.productId === pid).reduce((a, l) => 
 
 function renderSell() {
   const st = M.data.settings;
-  const tabs = [['sell', '銷售', ICON.sell], ['intro', '介紹', ICON.book], ['stock', '倉儲', ICON.box], ['me', '我', ICON.user]];
-  app.innerHTML = `<div class="m">${headerHTML(st, M.user.name)}<div id="pend"></div><main id="mm"></main></div>
+  const tabs = M.mode === 'daily' ? [['inv', '庫存', ICON.box], ['ops', '紀錄', ICON.list], ['intro', '介紹', ICON.book], ['me', '我', ICON.user]]
+    : [['sell', '銷售', ICON.sell], ['intro', '介紹', ICON.book], ['stock', '倉儲', ICON.box], ['me', '我', ICON.user]];
+  app.innerHTML = `<div class="m">${headerHTML(st, M.user.name)}${modeSwitchHTML()}<div id="pend"></div><main id="mm"></main></div>
     <div class="cartbar" id="cb"></div>
     <nav class="tabbar">${tabs.map(([k, t, ic]) => `<button data-tab="${k}" class="${M.tab === k ? 'on' : ''}">${ic}<span>${t}</span></button>`).join('')}</nav>`;
   $('#who').onclick = () => go('me');
   $$('.tabbar button').forEach(b => b.onclick = () => go(b.dataset.tab));
+  $$('.modesw [data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
   renderPending();
-  ({ sell: renderHome, intro: renderIntro, stock: renderStock, me: renderMe })[M.tab]();
+  ({ sell: renderHome, intro: renderIntro, stock: renderStock, me: renderMe, inv: renderInv, ops: renderOps })[M.tab]();
   renderCartBar();
 }
 function go(tab) { M.tab = tab; renderSell(); window.scrollTo(0, 0); }
 
 function renderHome() {
+  if (!M.data.event) {
+    $('#mm').innerHTML = `<section class="hero"><span class="lab">展覽販售</span><h1>目前沒有進行中的活動</h1>
+      <div class="sub">管理者在後台「活動」按「開始活動」後，這裡就會出現品項，可以開始結帳。</div></section>
+      ${myModes().includes('daily') ? '<div class="pad"><button class="btn pri lg" id="toDaily">切換到日常管理</button></div>' : ''}`;
+    const b = $('#toDaily'); if (b) b.onclick = () => setMode('daily');
+    return;
+  }
   const st = M.data.settings, sm = M.data.summary, sess = curSession();
   const ev = sess ? sm.event.sessions.find(x => x.id === sess.id) : null;
   const nx = !sess && st.autoSession ? nextSession() : null;
@@ -2576,7 +2893,7 @@ const pricingOf = (cart, sets) => priceCart_(cart.map(l => ({ productId: l.produ
 function renderCartBar() {
   const cb = $('#cb'); if (!cb) return;
   const n = M.cart.reduce((a, l) => a + l.qty, 0);
-  if (!n || M.tab !== 'sell') { cb.innerHTML = ''; return; }
+  if (!n || M.tab !== 'sell' || M.mode === 'daily' || !M.data.event) { cb.innerHTML = ''; return; }
   cb.innerHTML = `<button class="cartbtn" id="cbtn"><span class="cnt n">${n}</span>確認登記<span class="tot n">${money(pricingOf(M.cart, M.sets).total)} →</span></button>`;
   $('#cbtn').onclick = () => checkoutSheet({ cart: M.cart, sets: M.sets, coupons: M.coupons || (M.coupons = {}), form: { payment: M.payment }, onSubmit: submitNew });
 };
@@ -3314,7 +3631,7 @@ function exportDialog() {
   let r = A.range || 'event';
   const m = modal({ title: '導出 Excel 報告',
     body: `<div class="lab" style="margin-bottom:8px">期間</div>
-      <div class="seg" id="xr" style="flex-wrap:wrap">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button type="button" data-r="${k}" class="${r === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="seg" id="xr" style="flex-wrap:wrap">${[['event', evLabel()], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button type="button" data-r="${k}" class="${r === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <p class="note" style="margin-top:16px">一份檔案包含：摘要（含付款方式）、每日銷售、訂單、訂單明細、品項統計、個人績效、折扣券請款、抽獎贈品、公關贈送、庫存現況、庫存異動。<br>訂單裡有客人的姓名、電話與地址，請小心保管、不要隨意轉傳。</p>`,
     foot: '<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="xgo">下載 Excel</button>' });
   $$('#xr button', m).forEach(b => b.onclick = () => { r = b.dataset.r; $$('#xr button', m).forEach(x => x.classList.toggle('on', x === b)); });
@@ -3329,7 +3646,7 @@ async function exportExcel(range) {
   const p2 = n => String(n).padStart(2, '0'), dt = t => { if (!t) return ''; const x = new Date(t); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}`; };
   const day = t => dt(t).slice(0, 10), H = a => a.map(v => ({ v, s: 'h' })), N = v => Number(v) || 0;
   const RL = { event: '活動期間', today: '今天', '7d': '最近 7 天', '30d': '最近 30 天', all: '全部' };
-  const [a, b] = rangeOf(range), inR = o => o.time >= a && o.time < b && (range !== 'event' || !d.sessions.length || d.sessions.some(s => s.id === o.sessionId));
+  const [a, b] = rangeOf(range), inR = o => o.time >= a && o.time < b && (range !== 'event' || evHas(o));
   const orders = d.orders.filter(inR).sort((x, y) => x.time - y.time), oset = new Set(orders.map(o => o.orderId));
   const ok = orders.filter(counted), okSet = new Set(ok.map(o => o.orderId));
   const items = d.items.filter(i => oset.has(i.orderId)).sort((x, y) => x.time - y.time);
@@ -3345,8 +3662,8 @@ async function exportExcel(range) {
   // 1 摘要
   const byPay = {}; ok.forEach(o => { const k = o.payment || '—'; (byPay[k] = byPay[k] || { n: 0, v: 0 }); byPay[k].n++; byPay[k].v += N(o.collected); });
   ok.filter(o => N(o.couponAmount)).forEach(o => { const k = '折扣券（向主辦方請款）'; (byPay[k] = byPay[k] || { n: 0, v: 0 }); byPay[k].n++; byPay[k].v += N(o.couponAmount); });
-  const prR = (d.pr || []).filter(g => g.time >= a && g.time < b && (range !== 'event' || !d.sessions.length || d.sessions.some(s => s.id === g.sessionId))).sort((x, y) => x.time - y.time);
-  const giftsR = (d.gifts || []).filter(g => g.time >= a && g.time < b && (range !== 'event' || !d.sessions.length || d.sessions.some(s => s.id === g.sessionId))).sort((x, y) => x.time - y.time);
+  const prR = ((range === 'event' ? d.pr : A.full.pr) || []).filter(g => g.time >= a && g.time < b).sort((x, y) => x.time - y.time);
+  const giftsR = ((range === 'event' ? d.gifts : A.full.gifts) || []).filter(g => g.time >= a && g.time < b).sort((x, y) => x.time - y.time);
   sheets.push({ name: '摘要', widths: [26, 18, 30, 16], rows: [
     [{ v: (st.appName || '-ish') + ' 銷售報告', s: 't' }],
     [{ v: `期間：${RL[range] || range}${orders.length ? `（${day(orders[0].time)} ～ ${day(orders[orders.length - 1].time)}）` : ''}　產生時間：${dt(Date.now())}　產生者：${d.me.email}`, s: 'g' }],
@@ -3438,8 +3755,8 @@ async function exportExcel(range) {
   let log = []; try { log = await api('apiExportLog'); } catch (e) { log = d.stockLog; }
   log = log.filter(l => l.time >= a && l.time < b).sort((x, y) => x.time - y.time);
   sheets.push({ name: '庫存異動', freeze: 1, autoFilter: true, rows: [
-    H(['時間', '品項', '位置', '變動', '結存', '原因', '相關訂單', '狀態', '原本的變動', '修改者', '修改時間']),
-    ...log.map(l => [dt(l.time), l.productName, l.locationName, N(l.delta), N(l.balance), l.reason, l.ref || '', l.status || '', l.origDelta == null ? '' : N(l.origDelta), l.editedBy || '', dt(l.editedAt)]),
+    H(['時間', '品項', '位置', '變動', '結存', '原因', '作業', '去向／來源', '對象', '人員', '備註', '單號／相關訂單', '狀態', '原本的變動', '修改者', '修改時間']),
+    ...log.map(l => [dt(l.time), l.productName, l.locationName, N(l.delta), N(l.balance), l.reason, l.op ? (OP_INFO[l.op] || [l.op])[0] : '', l.dest || '', l.partner || '', l.staffName || '', l.note || '', l.docId || l.ref || '', l.status || '', l.origDelta == null ? '' : N(l.origDelta), l.editedBy || '', dt(l.editedAt)]),
   ] });
   const fbs = (d.feedback || []).filter(x => x.time >= a && x.time < b).sort((x, y) => x.time - y.time);
   if (fbs.length) sheets.push({ name: '意見回饋', freeze: 1, autoFilter: true, rows: [
@@ -3518,7 +3835,7 @@ function ecpayDialog(order) {
 
 function renderPending() {
   const el = $('#pend'); if (!el) return;
-  const un = (M.data.summary.today || {}).myUnconfirmed || 0;
+  const un = M.mode === 'daily' ? 0 : (M.data.summary.today || {}).myUnconfirmed || 0;
   el.innerHTML = (M.pending.length ? `<div class="pend"><span>${M.pending.length} 筆銷售尚未上傳</span><span class="sp"></span><button class="btn sm line" id="retry">重試</button></div>` : '')
     + (un && M.tab !== 'me' ? `<div class="pend"><span>今天有 ${un} 筆收款待確認，確認後才計入</span><span class="sp"></span><button class="btn sm line" id="toMe">查看</button></div>` : '');
   if (M.pending.length) $('#retry').onclick = flushPending;
@@ -3540,10 +3857,15 @@ async function flushPending() {
 }
 async function refreshSummary(force) {
   if (!M.sid || (!force && (document.querySelector('.ov') || M.cart.length))) return;
-  try { const r = await api('apiSummary', M.sid); M.data.summary = r.summary; M.data.stock = r.stock; if (r.coupons) M.data.coupons = r.coupons; if (r.giveaways) M.data.giveaways = r.giveaways; if (r.live) Object.assign(M.data.settings, r.live);
+  try { const r = await api('apiSummary', M.sid);
+    // 管理者開始／結束活動、修改權限或倉儲時，重新載入
+    const evId = r.event ? r.event.id : null, wasId = M.data.event ? M.data.event.id : null;
+    if ('event' in r && (evId !== wasId || JSON.stringify(r.modes) !== JSON.stringify(M.user.modes))) { if (!M.cart.length) { bootSell(); return; } }
+    if (r.locations) M.data.locations = r.locations; if (r.outDests) M.data.settings.outDests = r.outDests; if (r.inSources) M.data.settings.inSources = r.inSources;
+    M.data.summary = r.summary; M.data.stock = r.stock; if (r.coupons) M.data.coupons = r.coupons; if (r.giveaways) M.data.giveaways = r.giveaways; if (r.live) Object.assign(M.data.settings, r.live);
     const ms = M.data.settings; if (r.theme && r.theme !== ms.theme) { ms.theme = r.theme; applyTheme(r.theme); }
     if ('logoColorDark' in r && (r.logoColorDark !== ms.logoColorDark || r.logoColorLight !== ms.logoColorLight)) { ms.logoColorDark = r.logoColorDark; ms.logoColorLight = r.logoColorLight; store.set('lastSettings', { ...store.get('lastSettings', {}), logoColorDark: ms.logoColorDark, logoColorLight: ms.logoColorLight }); if (!document.querySelector('.ov')) { renderSell(); return; } }
-    renderPending(); if (M.tab === 'sell' && !document.querySelector('.ov')) renderHome(); } catch (e) {}
+    renderPending(); if (!document.querySelector('.ov')) { if (M.tab === 'sell') renderHome(); else if (M.tab === 'inv') renderInv(); } } catch (e) {}
 }
 
 /* ---- 介紹：QR code ＋ PDF ---- */
@@ -3581,6 +3903,154 @@ function progressHTML() {
     </section>`;
 }
 
+/* ============================================================
+ * 2.0：手機「日常管理」模式：庫存、入庫、出庫、調撥、盤點、我的紀錄
+ * ============================================================ */
+const LOC_TYPE = { production: '生產', warehouse: '倉儲', event: '活動現場', consign: '寄賣點' };
+const OP_INFO = { in: ['入庫', 'ok'], out: ['出庫', 'red'], move: ['調撥', 'ac'], count: ['盤點', ''] };
+const myModes = () => (M.user && M.user.modes && M.user.modes.length ? M.user.modes : ['sale', 'daily']);
+const actLocs = () => M.data.locations.filter(l => l.active !== false);
+const qtyAt = (pid, lid) => ((M.data.stock[pid] || {})[lid]) || 0;
+const lowOf = p => p.safety === '' || p.safety == null ? (Number(M.data.settings.lowStock) || 0) : Number(p.safety);
+function pickMode(want) {
+  const ms = myModes(), ev = M.data.event;
+  if (want && ms.includes(want)) return want;
+  const saved = store.get('mode');
+  if (ms.includes(saved)) return saved;
+  if (ms.includes('sale') && ev) return 'sale';
+  return ms.includes('daily') ? 'daily' : 'sale';
+}
+function modeSwitchHTML() {
+  if (myModes().length < 2) return '';
+  const ev = M.data.event;
+  return `<div class="modesw"><button data-mode="sale" class="${M.mode === 'sale' ? 'on' : ''}">展覽販售${ev ? '' : '<small>無進行中活動</small>'}</button><button data-mode="daily" class="${M.mode === 'daily' ? 'on' : ''}">日常管理</button></div>`;
+}
+function setMode(mode) {
+  if (mode === M.mode) return;
+  if (M.mode === 'sale' && M.cart.length) toast('購物清單會保留，切回展覽販售可以繼續結帳');
+  M.mode = mode; store.set('mode', mode);
+  M.tab = mode === 'daily' ? 'inv' : 'sell';
+  renderSell(); window.scrollTo(0, 0);
+}
+
+/* ---- 庫存（日常首頁） ---- */
+function renderInv() {
+  const d = M.data, st = d.settings, mm = $('#mm'), locs = actLocs();
+  if (!M.dLoc || !locs.some(l => l.id === M.dLoc)) M.dLoc = (locs.find(l => l.id === M.user.locationId && l.type !== 'event') || locs.find(l => l.type === 'warehouse') || locs[0] || {}).id;
+  const vl = M.dLoc, L = locs.find(l => l.id === vl) || {};
+  const tot = d.products.reduce((a, p) => a + qtyAt(p.id, vl), 0);
+  const lows = d.products.filter(p => qtyAt(p.id, vl) <= lowOf(p));
+  const now = new Date();
+  mm.innerHTML = `<section class="hero"><div class="top"><span class="lab">日常管理 · ${now.getMonth() + 1}/${now.getDate()}（${WD[now.getDay()]}）</span><span class="lab">${esc(LOC_TYPE[L.type] || '')}</span></div>
+      <h1>${esc(L.name || '還沒有倉儲')}</h1><div class="sub n">共 ${fmtN(tot)} ${esc(st.unit)}${lows.length ? ` · <span style="color:var(--amb)">${lows.length} 項偏低</span>` : ''}</div></section>
+    <div class="opgrid">${[['in', '入庫', '工廠交貨、退貨'], ['out', '出庫', '網店、批發、寄賣、樣品'], ['move', '調撥', '倉儲之間移動'], ['count', '盤點', '點數並更新庫存']].map(([k, t, s]) =>
+      `<button class="opbtn" data-op="${k}"><b>${t}</b><span>${s}</span></button>`).join('')}</div>
+    <div class="pad"><div class="chips" id="dlocs">${locs.map(l => `<button class="chip ${l.id === vl ? 'on' : ''}" data-l="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">${esc(LOC_TYPE[l.type] || '')}</span></button>`).join('')}</div>
+      <div style="border-top:1px solid var(--ink);margin-top:18px">
+      ${d.products.map(p => { const q = qtyAt(p.id, vl), sf = lowOf(p);
+        return `<div class="srow">${thumbHTML(p)}<div><b>${esc(p.name)}</b><span class="faint" style="font-size:13px">${esc(p.spec)}</span></div>
+          <div class="q n" style="color:${q < 0 ? 'var(--red)' : q <= sf ? 'var(--amb)' : 'inherit'}">${fmtN(q)}<small class="lab">${q <= 0 ? '缺貨' : q <= sf ? '偏低' : esc(unitOf(st, p))}</small></div></div>`; }).join('') || '<p class="muted">沒有品項</p>'}
+      </div></div>
+    ${locs.length > 1 ? `<div class="sec"><h2>各倉儲</h2><span class="lab">總覽</span></div>
+      <div class="pad scroll"><table class="t mtx"><thead><tr><th>品項</th>${locs.map(l => `<th class="r ${l.id === vl ? 'cur' : ''}">${esc(l.name)}</th>`).join('')}<th class="r">合計</th></tr></thead><tbody>
+      ${d.products.map(p => `<tr><td>${esc(p.spec || p.name)}</td>${locs.map(l => `<td class="r n ${l.id === vl ? 'cur' : ''}">${fmtN(qtyAt(p.id, l.id))}</td>`).join('')}<td class="r n">${fmtN(locs.reduce((a, l) => a + qtyAt(p.id, l.id), 0))}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}`;
+  $$('#dlocs .chip').forEach(b => b.onclick = () => { M.dLoc = b.dataset.l; renderInv(); });
+  $$('[data-op]', mm).forEach(b => b.onclick = () => opSheet(b.dataset.op));
+}
+
+/* ---- 入庫／出庫／調撥／盤點 ---- */
+function opSheet(type) {
+  const d = M.data, st = d.settings, locs = actLocs();
+  if (!locs.length) return toast('還沒有倉儲，請管理者到後台新增', 'err');
+  const consigns = locs.filter(l => l.type === 'consign');
+  const f = { loc: locs.some(l => l.id === M.dLoc) ? M.dLoc : locs[0].id, to: '', q: {}, src: (st.inSources || [])[0] || '入庫', dest: '', partner: '', note: '', cons: '' };
+  if (type === 'in') { const prod = locs.find(l => l.type === 'production'); if (prod && !locs.some(l => l.id === M.dLoc && l.type !== 'event')) f.loc = prod.id; }
+  if (type === 'move') f.to = (locs.find(l => l.id !== f.loc) || {}).id || '';
+  let busy = false;
+  const title = { in: '入庫', out: '出庫', move: '調撥', count: '盤點' }[type];
+  const m = modal({ title, body: '<div id="ops"></div>', foot: `<button class="btn pri lg" id="opgo">確認${title}</button>` });
+  // 寄賣：選有追蹤的寄賣點 → 其實是調撥到那個寄賣點
+  const asMove = () => type === 'out' && f.dest === '寄賣' && f.cons && f.cons !== '_';
+  const lines = () => d.products.map(p => ({ p, v: f.q[p.id] })).filter(x => x.v !== undefined && x.v !== '' && (type === 'count' ? Number(x.v) >= 0 : Number(x.v) > 0));
+  const locChips = (key, exclude) => `<div class="chips" data-lk="${key}">${locs.filter(l => l.id !== exclude).map(l => `<button class="chip ${f[key] === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">${esc(LOC_TYPE[l.type] || '')}</span></button>`).join('')}</div>`;
+  const draw = () => {
+    const ls = lines(), n = ls.reduce((a, x) => a + Number(x.v), 0);
+    const over = (type === 'out' || type === 'move') ? ls.filter(x => Number(x.v) > qtyAt(x.p.id, f.loc)) : [];
+    $('#ops', m).innerHTML = `
+      ${type === 'in' ? `<div class="lbl lab">入庫到</div>${locChips('loc')}
+        <div class="lbl lab">來源</div><div class="chips" data-fk="src">${(st.inSources || []).map(x => `<button class="chip ${f.src === x ? 'on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+        <div class="lbl lab">對象／批次（選填）</div><input class="inp" data-pf="partner" value="${esc(f.partner)}" placeholder="例：竝凱 第 3 批、退貨客人姓名">` : ''}
+      ${type === 'out' ? `<div class="lbl lab">從哪個倉儲出庫</div>${locChips('loc')}
+        <div class="lbl lab">去向</div><div class="chips" data-fk="dest">${(st.outDests || []).map(x => `<button class="chip ${f.dest === x ? 'on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+        ${f.dest === '寄賣' && consigns.length ? `<div class="lbl lab">寄賣到</div><div class="chips" data-fk="cons">${consigns.map(l => `<button class="chip ${f.cons === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">追蹤庫存</span></button>`).join('')}<button class="chip ${f.cons === '_' ? 'on' : ''}" data-v="_">其他（只記出庫）</button></div>
+          <p class="note" style="margin-top:8px">${asMove() ? `會從「${esc(locName(f.loc))}」調撥到「${esc(locName(f.cons))}」，之後可以在這個寄賣點查剩多少。` : '只記錄出庫，不追蹤寄賣店剩多少。'}</p>` : ''}
+        ${!asMove() ? `<div class="lbl lab">對象（選填）</div><input class="inp" data-pf="partner" value="${esc(f.partner)}" placeholder="${f.dest === '網店出貨' ? '例：SHOPLINE 訂單編號' : f.dest === '批發' || f.dest === '寄賣' ? '例：店家名稱' : '例：送給誰、不良原因'}">` : ''}` : ''}
+      ${type === 'move' ? `<div class="lbl lab">從</div>${locChips('loc')}<div class="lbl lab">調撥到</div>${locChips('to', f.loc)}` : ''}
+      ${type === 'count' ? `<div class="lbl lab">盤點哪個倉儲</div>${locChips('loc')}<p class="note" style="margin-top:8px">輸入實際點到的數量，沒點的品項留空就不會改。</p>` : ''}
+      <div class="lbl lab">${type === 'count' ? '實際數量' : '品項與數量'}</div>
+      ${d.products.map(p => { const cur = qtyAt(p.id, f.loc), v = f.q[p.id] === undefined ? '' : f.q[p.id];
+        const diff = type === 'count' && v !== '' ? Number(v) - cur : null;
+        return `<div class="cline"><div class="top"><span class="nm">${esc(pname(p))}</span><span class="lab n">${type === 'in' ? '現有' : '系統'} ${fmtN(cur)}</span></div>
+          <div class="ctl"><div class="step"><button data-oq="${esc(p.id)}" data-d="-1">−</button><input class="opn n" inputmode="numeric" data-oi="${esc(p.id)}" value="${esc(v)}" placeholder="${type === 'count' ? '—' : '0'}"><button data-oq="${esc(p.id)}" data-d="1">+</button></div><span class="sp"></span>
+          <span class="lab n" style="color:${diff ? (diff < 0 ? 'var(--red)' : 'var(--ok)') : (type === 'out' || type === 'move') && Number(v) > cur ? 'var(--red)' : 'var(--ink2)'}">${diff !== null ? (diff === 0 ? '相符' : (diff > 0 ? '+' : '') + fmtN(diff)) : (type === 'out' || type === 'move') && Number(v) > cur ? '超過庫存' : ''}</span></div></div>`; }).join('') || '<p class="faint">沒有上架的品項</p>'}
+      <div class="lbl lab">備註（選填）</div><input class="inp" data-pf="note" value="${esc(f.note)}" placeholder="例：外箱有損、等工廠補件">
+      ${over.length ? `<p class="note" style="color:var(--red)">${over.map(x => esc(pname(x.p))).join('、')} 超過「${esc(locName(f.loc))}」目前的庫存，記錄後會變成負數。</p>` : ''}`;
+    const go = $('#opgo', m); go.disabled = busy || !ls.length || (type === 'out' && !f.dest) || (type === 'move' && !f.to) || (asMove() && !f.cons);
+    go.textContent = ls.length ? `確認${title}（${type === 'count' ? ls.length + ' 項' : fmtN(n) + ' ' + st.unit}）` : `確認${title}`;
+    $$('[data-lk]', m).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => { f[g.dataset.lk] = b.dataset.v; if (type === 'move' && f.to === f.loc) f.to = (locs.find(l => l.id !== f.loc) || {}).id || ''; draw(); }));
+    $$('[data-fk]', m).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => { f[g.dataset.fk] = b.dataset.v; if (g.dataset.fk === 'dest' && f.dest !== '寄賣') f.cons = ''; draw(); }));
+    $$('[data-oq]', m).forEach(b => b.onclick = () => { const id = b.dataset.oq, cur = f.q[id] === undefined || f.q[id] === '' ? (type === 'count' ? qtyAt(id, f.loc) : 0) : Number(f.q[id]); f.q[id] = Math.max(0, cur + +b.dataset.d); draw(); });
+    $$('[data-oi]', m).forEach(i => { i.onchange = () => { const v = i.value.replace(/[^\d]/g, ''); f.q[i.dataset.oi] = v === '' ? '' : Number(v); draw(); }; });
+    $$('[data-pf]', m).forEach(i => i.oninput = () => { f[i.dataset.pf] = i.value; });
+  };
+  draw();
+  $('#opgo', m).onclick = async () => {
+    const ls = lines(); if (!ls.length) return toast('請輸入數量', 'err');
+    const desc = ls.map(x => `${pname(x.p)} ${type === 'count' ? '點到 ' + x.v + '（系統 ' + qtyAt(x.p.id, f.loc) + '）' : '× ' + x.v}`).join('\n');
+    const head = type === 'in' ? `入庫到「${locName(f.loc)}」· 來源：${f.src}` : type === 'move' ? `「${locName(f.loc)}」→「${locName(f.to)}」`
+      : type === 'count' ? `盤點「${locName(f.loc)}」，庫存會改成點到的數量` : asMove() ? `寄賣：「${locName(f.loc)}」→「${locName(f.cons)}」` : `從「${locName(f.loc)}」出庫 · 去向：${f.dest}`;
+    if (!await confirmBox(`確認${title}？`, head + (f.partner && !asMove() ? '\n對象：' + f.partner : '') + '\n\n' + desc, `確認${title}`)) return;
+    busy = true; draw();
+    const op = asMove() ? { type: 'move', locationId: f.loc, toLocationId: f.cons, note: ['寄賣', f.note].filter(Boolean).join('：') }
+      : { type, locationId: f.loc, toLocationId: f.to, source: f.src, dest: f.dest, partner: f.partner, note: f.note };
+    op.lines = ls.map(x => ({ productId: x.p.id, qty: Number(x.v) }));
+    try {
+      const r = await api('apiStockOp', M.sid, op);
+      M.data.stock = r.stock; M.myOps = null;
+      if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+      toast(asMove() ? `已調撥到「${locName(f.cons)}」` : `已${title}`); m.close();
+      if (M.mode === 'daily') { M.dLoc = f.loc; M.tab === 'ops' ? renderOps() : renderInv(); }
+    } catch (e) { busy = false; if (!e.handled) toast(isNetErr(e) ? '網路不穩，沒有記錄成功，請稍後再試' : e.message, 'err'); if (document.body.contains(m)) draw(); }
+  };
+}
+
+/* ---- 我的紀錄 ---- */
+async function renderOps() {
+  const mm = $('#mm');
+  const draw = list => {
+    const days = {}; (list || []).forEach(x => (days[dKey(x.time)] = days[dKey(x.time)] || []).push(x));
+    const today = dKey(Date.now());
+    mm.innerHTML = `<section class="hero"><span class="lab">入庫・出庫・調撥・盤點</span><h1>我的紀錄</h1><div class="sub">今天登記錯了可以作廢，之前的請找管理者在後台修改。</div></section>
+      <div class="pad">${list === null ? '<div class="spin" style="margin:30px auto"></div>' : !list.length ? '<div class="empty" style="margin:0">還沒有紀錄</div>'
+        : Object.entries(days).map(([k, xs], i) => `<details class="day" ${i === 0 ? 'open' : ''}><summary><span>${md(k)}（${WD[new Date(k + 'T12:00:00').getDay()]}）· ${xs.length} 筆 ▾</span><span></span></summary>
+          ${xs.map(x => { const [t, c] = OP_INFO[x.op] || [x.op, ''];
+            return `<div class="ord ${x.status === '作廢' ? 'void' : ''}"><div class="hd"><span class="lab n">${fmtT(x.time)}</span><span class="tag ${c}">${t}</span>${x.status === '作廢' ? '<span class="tag red">已作廢</span>' : ''}<span class="sp"></span>
+              <span class="lab">${esc(x.op === 'move' ? x.locationName + ' → ' + x.toName : x.locationName)}</span></div>
+              ${x.dest && x.op !== 'move' && x.op !== 'count' ? `<div class="lab" style="margin-top:4px;text-transform:none">${esc(x.op === 'in' ? '來源' : '去向')}：${esc(x.dest)}${x.partner ? ' · ' + esc(x.partner) : ''}</div>` : ''}
+              ${x.lines.map(l => `<div class="it">${esc(l.productName)}<span class="amt n">${x.op === 'count' ? '點到 ' + fmtN(l.qty) + (l.delta ? `（${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}）` : '（相符）') : '× ' + fmtN(l.qty)}</span></div>`).join('')}
+              ${x.note ? `<div class="lab" style="margin-top:4px;text-transform:none">${esc(x.note)}</div>` : ''}
+              ${x.status !== '作廢' && k === today ? `<div class="row" style="margin-top:10px"><button class="btn sm danger" data-vop="${esc(x.docId)}">作廢</button></div>` : ''}</div>`; }).join('')}</details>`).join('')}</div>`;
+    $$('[data-vop]', mm).forEach(b => b.onclick = async () => {
+      const x = list.find(y => y.docId === b.dataset.vop);
+      if (!await confirmBox('作廢這筆紀錄？', `${(OP_INFO[x.op] || [''])[0]} ${x.lines.map(l => l.productName + ' × ' + l.qty).join('、')}\n作廢後庫存會改回去，紀錄會保留「已作廢」。`, '作廢', true)) return;
+      try { const r = await api('apiVoidMyStockOp', M.sid, x.docId); M.data.stock = r.stock; M.myOps = null; toast('已作廢'); renderOps(); } catch (e) { if (!e.handled) toast(e.message, 'err'); }
+    });
+  };
+  draw(M.myOps || null);
+  try { M.myOps = await api('apiMyStockOps', M.sid); if (M.tab === 'ops') draw(M.myOps); } catch (e) { if (!e.handled && M.tab === 'ops') toast(e.message, 'err'); }
+}
+
 /* ---- 倉儲：各倉儲庫存、切換出貨倉儲、最近異動 ---- */
 async function renderStock() {
   const mm = $('#mm');
@@ -3593,7 +4063,7 @@ async function renderStock() {
     mm.innerHTML = `<section class="hero"><div class="top"><span class="lab">倉儲</span><span class="lab">${vl === M.loc ? '目前出貨倉儲' : '查看中'}</span></div>
         <h1>${esc(locName(vl))}</h1><div class="sub n">共 ${fmtN(tot)} ${esc(st.unit)}${alerts ? ` · <span style="color:var(--amb)">${alerts} 項偏低</span>` : ''}</div></section>
       <div class="pad"><div class="chips" id="vlocs">${d.locations.map(l => `<button class="chip ${l.id === vl ? 'on' : ''}" data-l="${esc(l.id)}">${esc(l.name)}${l.id === M.loc ? ' ●' : ''}</button>`).join('')}</div>
-        ${vl !== M.loc ? `<button class="btn line lg" id="setLoc" style="margin-top:14px">設為我的出貨倉儲（銷售時從這裡扣庫存）</button>` : ''}
+        ${vl !== M.loc && !(M.data.event && M.data.event.locationId) ? `<button class="btn line lg" id="setLoc" style="margin-top:14px">設為我的出貨倉儲（銷售時從這裡扣庫存）</button>` : ''}
         <div style="border-top:1px solid var(--ink);margin-top:18px">
         ${d.products.map(p => { const q = qty(p.id, vl), sf = p.safety === '' ? low : p.safety;
           return `<div class="srow">${thumbHTML(p)}<div><b>${esc(p.name)}</b><span class="faint" style="font-size:13px">${esc(p.spec)}</span></div>
@@ -3643,15 +4113,16 @@ async function renderMe() {
   const sessOpts = [{ v: 'auto', t: '今天的場次' }, ...d.sessions.map(s => ({ v: s.id, t: md(s.date) + ' ' + s.name })), { v: '', t: '一般銷售' }];
   const grp = (label, key, opts) => `<div class="lbl lab">${label}</div><div class="chips" data-k="${key}">${opts.map(o => `<button class="chip ${o.v === M[key] ? 'on' : ''}" data-v="${esc(o.v)}">${esc(o.t)}</button>`).join('') || '<span class="faint">（請在後台設定）</span>'}</div>`;
   const cs = curSession();
-  mm.innerHTML = `<section class="hero"><span class="lab">目前登入</span><h1>${esc(u.name)}</h1><div class="sub">${esc(deviceName())}</div></section>
-    ${progressHTML()}
-    <div class="pad" style="border-top:1px solid var(--line);padding-top:4px">
+  const daily = M.mode === 'daily';
+  mm.innerHTML = `<section class="hero"><span class="lab">目前登入</span><h1>${esc(u.name)}</h1><div class="sub">${esc(deviceName())}${myModes().length < 2 ? ' · 只開放' + (myModes()[0] === 'daily' ? '日常管理' : '展覽販售') : ''}</div></section>
+    ${daily ? '' : progressHTML()}
+    <div class="pad ${daily ? 'hide' : ''}" style="border-top:1px solid var(--line);padding-top:4px">
       ${st.autoSession ? `<div class="lbl lab">目前場次（依時間自動切換）</div><p style="margin:0">${esc(cs ? cs.name + '　' + cs.start + '–' + cs.end : '目前不在任何場次時間內（一般銷售）')}</p>` : grp('目前場次', 'sessSel', sessOpts)}
-      ${grp('出貨倉儲（從這裡扣庫存）', 'loc', d.locations.map(l => ({ v: l.id, t: l.name })))}
+      ${d.event && d.event.locationId ? `<div class="lbl lab">出貨倉儲</div><p style="margin:0">${esc(locName(d.event.locationId))}<span class="faint">（依活動「${esc(d.event.name)}」設定）</span></p>` : grp('出貨倉儲（從這裡扣庫存）', 'loc', d.locations.map(l => ({ v: l.id, t: l.name })))}
       ${grp('預設付款方式', 'payment', payOptions(st).map(v => ({ v, t: v })))}
     </div>
-    <div class="sec"><h2>我的訂單</h2><span class="lab">${st.staffEdit ? '可修改／刪除' : '僅供查看'}</span></div>
-    <div class="pad" id="myo"><div class="spin" style="margin:30px auto"></div></div>
+    <div class="${daily ? 'hide' : ''}"><div class="sec"><h2>我的訂單</h2><span class="lab">${st.staffEdit ? '可修改／刪除' : '僅供查看'}</span></div>
+    <div class="pad" id="myo"><div class="spin" style="margin:30px auto"></div></div></div>
     <div class="sec"><h2>意見回饋</h2><span class="lab">管理者會即時收到</span></div>
     <div class="pad"><button class="btn pri lg" id="fbnew">回報問題／提供建議</button><div id="myfb">${myFeedbackHTML(M.myFb || null)}</div></div>
     <div class="pad" style="margin-top:30px">
@@ -3744,8 +4215,8 @@ function renderPayPage(root, info, key) {
 /* ============================================================
  * 後台：用 Google 帳號辨識，管理者名單內才能進入
  * ============================================================ */
-const A = { view: store.get('aview', 'dash'), range: 'event', prange: 'event', staff: '', sess: '*', q: '', conf: '', setf: '', prod: '' };
-const VIEWS = [['dash', '總覽'], ['orders', '訂單'], ['products', '品項與組合'], ['stock', '庫存與倉儲'], ['event', '活動與目標'], ['promo', '活動配合'], ['people', '人員與權限'], ['appset', '銷售 App'], ['materials', '簡介資料'], ['system', '系統']];
+const A = { view: store.get('aview', 'dash'), ev: store.get('aev', ''), range: 'event', prange: 'event', staff: '', sess: '*', q: '', conf: '', setf: '', prod: '' };
+const VIEWS = [['dash', '總覽'], ['orders', '訂單'], ['products', '品項與組合'], ['stock', '庫存與倉儲'], ['event', '活動'], ['promo', '活動配合'], ['people', '人員與權限'], ['appset', '銷售 App'], ['materials', '簡介資料'], ['system', '系統']];
 
 /* 後台登入：Firebase「使用 Google 帳號登入」（登入狀態會記住，直到按「登出」） */
 async function adminLogin(msg = '') {
@@ -3816,7 +4287,8 @@ function onRemoteChange() {
 }
 async function loadAdmin() {
   if (!A.d) centerScreen('<div class="spin"></div>');
-  A.d = await api('apiAdminData');
+  A.full = await api('apiAdminData');
+  A.d = adminLens(A.full);
   fbCheckNew(A.d.feedback || []);
   setAccent(A.d.settings.accent);
   store.set('lastSettings', { appName: A.d.settings.appName, logo: A.d.settings.logo, accent: A.d.settings.accent });
@@ -3842,6 +4314,7 @@ function renderAdmin() {
   $('#hamb').onclick = () => menu(!$('#aside').classList.contains('open'));
   document.documentElement.classList.remove('mlock');
   ({ dash: vDash, orders: vOrders, products: vProducts, stock: vStock, event: vEvent, promo: vPromo, people: vPeople, appset: vAppSet, materials: vMaterials, system: vSystem }[A.view] || vDash)();
+  if (['dash', 'orders', 'promo'].includes(A.view)) { const am = $('#am'), cr = $('.crumb', am); (cr || am.firstChild).insertAdjacentHTML('afterend', evBarHTML()); bindEvBar(); }
   window.scrollTo(0, y);
 }
 /* 手機後台：漢堡選單開關 */
@@ -3866,13 +4339,41 @@ const head = (crumb, title, desc, right = '') => `<div class="lab crumb">後台 
 const counted = o => o.status !== '作廢' && o.confirmed;
 const validItems = () => { const ok = new Set(A.d.orders.filter(counted).map(o => o.orderId)); return A.d.items.filter(i => i.status !== '作廢' && ok.has(i.orderId)); };
 const validOrders = () => A.d.orders.filter(counted);
+/* 2.0：後台「檢視中的活動」 */
+const evHas = x => !!A.d.ev && String(x.eventId || '') === A.d.ev.id;
+const validEvOrders = () => validOrders().filter(evHas);
+const evLabel = () => A.d && A.d.ev ? (A.d.ev.name.length > 10 ? A.d.ev.name.slice(0, 10) + '…' : A.d.ev.name) : '活動期間';
+const EV_TAG = { active: ['進行中', 'ok'], planned: ['準備中', 'amb'], ended: ['已結束', ''] };
+function adminLens(raw) {
+  const evs = raw.events || [];
+  if (!evs.some(e => e.id === A.ev)) A.ev = raw.curEventId || (evs[0] || {}).id || '';
+  store.set('aev', A.ev);
+  const ev = evs.find(e => e.id === A.ev) || null, id = ev ? ev.id : '\u0000';
+  const mine = x => String(x.eventId || '') === id, shared = x => !x.eventId || mine(x);
+  return Object.assign({}, raw, {
+    ev, sessions: raw.sessions.filter(mine), coupons: raw.coupons.filter(shared), giveaways: raw.giveaways.filter(shared), claims: raw.claims.filter(shared),
+    gifts: raw.gifts.filter(mine), pr: (raw.pr || []).filter(mine),
+    settings: Object.assign({}, raw.settings, { eventName: ev ? ev.name : '', eventNote: ev ? ev.note : '', totalTarget: ev ? ev.target : 0 }),
+  });
+}
+function evBarHTML() {
+  const evs = A.full.events || [];
+  if (!evs.length) return `<div class="evbar"><span class="lab">檢視活動</span><span class="muted">還沒有活動</span><span class="sp"></span><button class="btn sm pri" data-newev>＋ 新增活動</button></div>`;
+  const ev = A.d.ev, t = ev ? EV_TAG[ev.status] : null;
+  return `<div class="evbar"><span class="lab">檢視活動</span><select class="inp" id="evsel">${evs.map(e => `<option value="${esc(e.id)}" ${e.id === A.ev ? 'selected' : ''}>${esc(e.name)}（${EV_TAG[e.status][0]}）</option>`).join('')}</select>
+    ${t ? `<span class="tag ${t[1]}">${t[0]}</span>` : ''}${ev && (ev.start || ev.end) ? `<span class="lab n">${esc([ev.start, ev.end].filter(Boolean).map(md).join(' – '))}</span>` : ''}</div>`;
+}
+function bindEvBar() {
+  const s = $('#evsel'); if (s) s.onchange = () => { A.ev = s.value; store.set('aev', A.ev); A.d = adminLens(A.full); renderAdmin(); };
+  $$('[data-newev]').forEach(b => b.onclick = () => eventEditor());
+}
 const prodLabel = (p, all) => { const same = all.filter(x => x.name === p.name).length > 1; return same && p.spec ? p.spec : p.spec ? p.name + ' ' + p.spec : p.name; };
 
 /* ---- 總覽（參考 VGhouse 銷售記錄表） ---- */
 function vDash() {
   const d = A.d, st = d.settings, ss = d.sessions, unit = st.unit;
   const items = validItems(), orders = validOrders();
-  const inEvent = ss.length ? (x => ss.some(s => s.id === x.sessionId)) : (() => true);
+  const evIds = new Set(A.d.orders.filter(evHas).map(o => o.orderId)), inEvent = x => evIds.has(x.orderId);
   const evItems = items.filter(inEvent), evOrders = orders.filter(inEvent);
   const unconf = A.d.orders.filter(o => o.status !== '作廢' && !o.confirmed).filter(inEvent);
   const target = Number(st.totalTarget) || ss.reduce((a, s) => a + s.target, 0);
@@ -3884,7 +4385,7 @@ function vDash() {
   const cols = d.products.filter(x => x.active || usedP.has(x.id));
   const bcols = d.bundles.filter(b => b.active || orders.some(o => o.setsMap && o.setsMap[b.id]));
   const rowFor = sid => {
-    const its = items.filter(i => i.sessionId === sid), os = orders.filter(o => o.sessionId === sid);
+    const its = evItems.filter(i => i.sessionId === sid), os = evOrders.filter(o => o.sessionId === sid);
     const lv = its.filter(i => i.kind === '現貨');
     return { per: cols.map(c => lv.filter(i => i.productId === c.id).reduce((a, i) => a + i.qty, 0)),
       sets: bcols.map(b => os.reduce((a, o) => a + ((o.setsMap || {})[b.id] || 0), 0)),
@@ -3893,7 +4394,7 @@ function vDash() {
   };
   const rows = ss.map(s => ({ s, ...rowFor(s.id) }));
   const other = rowFor('');
-  const hasOther = items.some(i => !ss.some(s => s.id === i.sessionId));
+  const hasOther = evItems.some(i => !ss.some(s => s.id === i.sessionId));
   const sum = f => rows.reduce((a, r) => a + r[f], 0);
   const tot = { per: cols.map((_, i) => rows.reduce((a, r) => a + r.per[i], 0)), sets: bcols.map((_, i) => rows.reduce((a, r) => a + r.sets[i], 0)), units: sum('units'), rev: sum('rev'), pre: sum('pre'), target: ss.reduce((a, s) => a + s.target, 0) };
   const today = dKey(Date.now());
@@ -3903,7 +4404,7 @@ function vDash() {
   const byPay = {}; evOrders.forEach(o => byPay[o.payment || '—'] = (byPay[o.payment || '—'] || 0) + (Number(o.collected) || 0));
   const cpAmt = evOrders.reduce((a, o) => a + (Number(o.couponAmount) || 0), 0); if (cpAmt) byPay['折扣券（向主辦方請款）'] = cpAmt;
   // 活動配合列：全部期間（贈品上限、請款都是累計）
-  const cpN = orders.reduce((a, o) => a + (Number(o.couponCount) || 0), 0), cpAll = orders.reduce((a, o) => a + (Number(o.couponAmount) || 0), 0);
+  const cpN = evOrders.reduce((a, o) => a + (Number(o.couponCount) || 0), 0), cpAll = evOrders.reduce((a, o) => a + (Number(o.couponAmount) || 0), 0);
   const giftN = d.gifts.filter(g => g.status !== '作廢').reduce((a, g) => a + g.qty, 0), prN = (d.pr || []).filter(g => g.status !== '作廢').reduce((a, g) => a + g.qty, 0);
   const low = Number(st.lowStock) || 0;
   const alerts = d.products.filter(x => x.active).map(x => ({ p: x, tot: stockTotal(d.stock, x.id), safety: x.safety === '' ? low : x.safety })).filter(x => x.tot <= x.safety);
@@ -3911,7 +4412,7 @@ function vDash() {
   const c = (v, cls = 'r n') => `<td class="${cls}">${v}</td>`;
   const payE = Object.entries(byPay).sort((a, b) => b[1] - a[1]), payMax = Math.max(1, ...payE.map(x => x[1]));
 
-  $('#am').innerHTML = head('總覽', st.eventName || '銷售總覽', esc(st.eventNote || (ss.length ? '' : '尚未設定活動場次，以下為全部銷售。到「活動與目標」新增場次與目標。')), '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" data-xls>導出 Excel</button><button class="btn line" id="toEvent">編輯場次與目標 →</button></div>')
+  $('#am').innerHTML = head('總覽', st.eventName || '銷售總覽', esc(st.eventNote || (!A.d.ev ? '還沒有活動。到「活動」新增活動、場次與目標。' : ss.length ? '' : '這個活動還沒有場次，到「活動」新增場次與目標。')), '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" data-xls>導出 Excel</button><button class="btn line" id="toEvent">編輯活動與場次 →</button></div>')
     + claimAlertHTML(d, true) + `<div class="kpis">
       <div class="kpi main"><span class="lab">目標達成率</span><b class="n">${target ? p + '%' : '—'}</b><div class="bar"><i style="width:${Math.min(100, p)}%"></i></div><span class="s">目標 ${fmtN(target)} ${esc(unit)}</span></div>
       <div class="kpi"><span class="lab">累計售出（${esc(unit)}）</span><b class="n">${fmtN(sold)}</b><span class="s">${fmtN(evOrders.length)} 筆訂單</span></div>
@@ -3991,7 +4492,7 @@ function rangeOf(r) {
 function ordersFiltered(d) {
   const [a, b] = rangeOf(A.range), q = A.q.trim().toLowerCase();
   const itemsBy = {}; d.items.forEach(i => (itemsBy[i.orderId] = itemsBy[i.orderId] || []).push(i));
-  let list = d.orders.filter(o => o.time >= a && o.time < b && (A.range !== 'event' || d.sessions.some(s => s.id === o.sessionId))
+  let list = d.orders.filter(o => o.time >= a && o.time < b && (A.range !== 'event' || evHas(o))
     && (!A.staff || o.staffName === A.staff) && (A.sess === '*' || o.sessionId === A.sess) && (!A.conf || (A.conf === 'no' ? !o.confirmed && o.status !== '作廢' : o.confirmed))
     && (!A.setf || (A.setf === 'any' ? Number(o.sets) > 0 : A.setf === 'none' ? !(Number(o.sets) > 0) : Number((o.setsMap || {})[A.setf]) > 0))
     && (!A.prod || (itemsBy[o.orderId] || []).some(i => i.productId === A.prod)));
@@ -4010,7 +4511,7 @@ function vOrders() {
     return `<div class="box promoline" style="margin:-4px 0 20px"><span class="lab" style="text-transform:none">${esc((prodOpts.find(x => x[0] === A.prod) || [, ''])[1])}</span><span>售出 <b class="n">${fmtN(q(cur))}</b> ${esc(st.unit)} · <b class="n">${money(v(cur))}</b></span>${pre.length ? `<span>預購 <b class="n">${fmtN(q(pre))}</b> ${esc(st.unit)} · <b class="n">${money(v(pre))}</b></span>` : ''}<span class="faint">只算已確認收款的訂單；金額為這個品項分攤後的金額</span></div>`; })() : '';
   $('#am').innerHTML = head('訂單', '訂單', `${fmtN(ok.length)} 筆 · 售出 ${fmtN(ok.reduce((s, o) => s + Number(o.units), 0))} ${esc(st.unit)} · 營收 ${money(ok.reduce((s, o) => s + Number(o.total), 0))}${(n => n ? ` · 組合 ${fmtN(n)} 組` : '')(ok.reduce((s, o) => s + (A.setf && A.setf !== 'any' && A.setf !== 'none' ? Number((o.setsMap || {})[A.setf]) || 0 : Number(o.sets) || 0), 0))}${list.filter(o => o.status === '作廢').length ? ` · 另有 ${list.filter(o => o.status === '作廢').length} 筆作廢` : ''}${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length ? ` · <span style="color:var(--amb)">${list.filter(o => o.status !== '作廢' && o.payStatus === '待付款').length} 筆待付款</span>` : ''}${list.filter(o => o.status !== '作廢' && !o.confirmed).length ? ` · <span style="color:var(--amb)">另有 ${list.filter(o => o.status !== '作廢' && !o.confirmed).length} 筆未確認收款（未計入）</span>` : ''}`, '<button class="btn pri" id="oxls">導出訂單</button>')
     + `<div class="row" style="flex-wrap:wrap;margin-bottom:20px">
-      <div class="seg" id="rg">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="seg" id="rg">${[['event', evLabel()], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.range === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <select class="inp" id="fs" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部人員</option>${staffs.map(s => `<option ${s === A.staff ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       <select class="inp" id="fss" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="*">全部場次</option>${d.sessions.map(s => `<option value="${esc(s.id)}" ${s.id === A.sess ? 'selected' : ''}>${esc(md(s.date) + ' ' + s.name)}</option>`).join('')}<option value="" ${A.sess === '' ? 'selected' : ''}>一般銷售</option></select>
       <select class="inp" id="fc" style="width:auto;min-height:38px;padding:6px 10px;font-size:14px"><option value="">全部收款確認</option><option value="no" ${A.conf === 'no' ? 'selected' : ''}>未確認收款</option><option value="yes" ${A.conf === 'yes' ? 'selected' : ''}>已確認收款</option></select>
@@ -4133,22 +4634,30 @@ function vStock() {
   const d = A.d, low = Number(d.settings.lowStock) || 0;
   const locTot = l => d.products.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0);
   $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '點數字可以入庫、盤點或調撥。銷售時會從銷售人員選的倉儲自動扣除。異動紀錄可以按「編輯」修改原因，後台調整與調撥也能修改數量或作廢。')
-    + `<div class="box"><h3>庫存<span class="sp"></span><span class="lab">品項 × 倉儲</span></h3><div class="scroll"><table class="t smat"><thead><tr><th>品項</th>${d.locations.map(l => `<th class="r">${esc(l.name)}</th>`).join('')}<th class="r">合計</th><th class="r msafe">安全庫存</th></tr></thead><tbody>
+    + `<div class="box"><h3>庫存<span class="sp"></span><span class="lab">品項 × 倉儲</span></h3><div class="scroll"><table class="t smat"><thead><tr><th>品項</th>${d.locations.map(l => `<th class="r">${esc(l.name)}<br><span class="lab" style="font-size:10px">${esc(LOC_TYPE[l.type] || '')}${l.active === false ? '・停用' : ''}</span></th>`).join('')}<th class="r">合計</th><th class="r msafe">安全庫存</th></tr></thead><tbody>
     ${d.products.map(p => { const sf = p.safety === '' ? low : p.safety, tot = stockTotal(d.stock, p.id);
       return `<tr><td><div class="row">${thumbHTML(p)}<span class="pnm">${esc(p.name)} <span class="faint">${esc(p.spec)}</span>${p.active ? '' : ' <span class="tag">隱藏</span>'}</span></div></td>
       ${d.locations.map(l => { const q = (d.stock[p.id] || {})[l.id] || 0; return `<td class="r" style="padding:4px"><button class="cell n ${q < 0 ? 'neg' : q === 0 ? 'zero' : ''}" data-p="${esc(p.id)}" data-l="${esc(l.id)}">${fmtN(q)}</button></td>`; }).join('')}
       <td class="r n" style="color:${tot < 0 ? 'var(--red)' : tot <= sf ? 'var(--amb)' : 'inherit'};font-weight:500">${fmtN(tot)}</td><td class="r n faint msafe">${fmtN(sf)}</td></tr>`; }).join('') || `<tr><td colspan="${d.locations.length + 3}" class="faint" style="text-align:center;padding:40px">請先新增品項</td></tr>`}
     </tbody></table></div></div>
     <div class="cols">
-      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 300 筆</span></h3>
+      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 500 筆</span></h3>
         <div class="slbar"><label class="ck"><input type="checkbox" id="ckAll"> 全選</label><span class="lab" id="slsel">勾選要刪除的紀錄</span><span class="sp"></span><button class="btn sm danger" id="sldel" disabled>刪除已選</button></div>
         <div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:620px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th><th></th></tr></thead><tbody>
-        ${d.stockLog.map(l => `<tr class="${l.status === '作廢' ? 'void' : ''}"><td class="n faint mtl" style="white-space:nowrap"><label class="ck">${slSelectable(l) ? `<input type="checkbox" data-ck="${esc(l.row)}">` : '<input type="checkbox" disabled title="抽獎贈品／公關贈送請到「活動配合」作廢後再刪除">'} ${fmtDT(l.time)}</label></td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}${l.origDelta !== null ? `<br><span class="lab" style="color:var(--ink3)">原 ${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span>` : ''}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${esc(l.reason)}${l.status === '作廢' ? ' <span class="tag">已作廢</span>' : ''}${l.editedBy ? `<br><span class="tag" title="${esc(l.editedBy)} ${fmtDT(l.editedAt)}">已修改 ${md(dKey(l.editedAt))}</span>` : ''}</td><td class="r mact"><button class="btn sm ghost" data-sle="${esc(l.row)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint">尚無紀錄</td></tr>'}
+        ${d.stockLog.map(l => `<tr class="${l.status === '作廢' ? 'void' : ''}"><td class="n faint mtl" style="white-space:nowrap"><label class="ck">${slSelectable(l) ? `<input type="checkbox" data-ck="${esc(l.row)}">` : '<input type="checkbox" disabled title="抽獎贈品／公關贈送請到「活動配合」作廢後再刪除">'} ${fmtDT(l.time)}</label></td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}${l.origDelta !== null ? `<br><span class="lab" style="color:var(--ink3)">原 ${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span>` : ''}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${l.op ? `<span class="tag ${(OP_INFO[l.op] || [])[1] || ''}">${(OP_INFO[l.op] || [l.op])[0]}</span> ` : ''}${esc(l.reason)}${l.note ? `<br><span style="font-size:12px">${esc(l.note)}</span>` : ''}${l.status === '作廢' ? ' <span class="tag">已作廢</span>' : ''}${l.editedBy ? `<br><span class="tag" title="${esc(l.editedBy)} ${fmtDT(l.editedAt)}">已修改 ${md(dKey(l.editedAt))}</span>` : ''}</td><td class="r mact"><button class="btn sm ghost" data-sle="${esc(l.row)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint">尚無紀錄</td></tr>'}
       </tbody></table></div>${d.stockLog.length > 20 ? `<button class="btn line sm mmore" id="slMore" type="button">顯示全部 ${d.stockLog.length} 筆</button>` : ''}</div>
       <div class="box"><h3>倉儲位置<span class="sp"></span><button class="btn sm pri" id="addL">＋ 新增</button></h3>
-        ${d.locations.map(l => `<div class="linkrow"><span style="flex:1">${esc(l.name)}${l.id === d.settings.defaultLocationId ? ' <span class="tag ac">預設</span>' : ''}<br><span class="faint" style="font-size:13px">${esc(l.note) || '—'}</span></span><span class="n faint">${fmtN(locTot(l))}</span><button class="btn sm line" data-el="${esc(l.id)}">編輯</button></div>`).join('')}
+        ${d.locations.map(l => `<div class="linkrow"><span style="flex:1">${esc(l.name)} <span class="tag">${esc(LOC_TYPE[l.type] || '倉儲')}</span>${l.active === false ? ' <span class="tag red">停用</span>' : ''}${l.id === d.settings.defaultLocationId ? ' <span class="tag ac">預設</span>' : ''}<br><span class="faint" style="font-size:13px">${esc(l.note) || '—'}</span></span><span class="n faint">${fmtN(locTot(l))}</span><button class="btn sm line" data-el="${esc(l.id)}">編輯</button></div>`).join('')}
+        <p class="lab" style="margin-top:14px">類型：生產（工廠）、倉儲、活動現場、寄賣點。寄賣點會追蹤剩多少；手機出庫選「寄賣」時可以選它。</p>
       </div>
-    </div>`;
+    </div>
+    <div class="box" style="max-width:860px"><h3>日常管理選項<span class="sp"></span><span class="lab">手機「日常管理」模式</span></h3>
+      <div class="two" style="margin-top:14px"><label class="field"><span>出庫去向（用頓號或逗號分隔）</span><input class="inp" id="odests" value="${esc((d.settings.outDests || []).join('、'))}"></label>
+      <label class="field"><span>入庫來源</span><input class="inp" id="isrcs" value="${esc((d.settings.inSources || []).join('、'))}"></label></div>
+      <button class="btn pri" id="dsave">儲存選項</button>
+      <p class="lab" style="margin-top:14px">出庫去向保留「寄賣」這個字，才會出現選擇寄賣點的選項。</p></div>`;
+  const splitL = v => [...new Set(v.split(/[,，、\n]/).map(x => x.trim()).filter(Boolean))].slice(0, 16);
+  $('#dsave').onclick = () => { const o = splitL($('#odests').value), i = splitL($('#isrcs').value); if (!o.length || !i.length) return toast('至少要有一個選項', 'err'); act(() => api('apiSaveSettings', { outDests: o, inSources: i }), '已儲存'); };
   $$('.cell').forEach(b => b.onclick = () => stockDialog(b.dataset.p, b.dataset.l));
   const sm = $('#slMore'); if (sm) sm.onclick = () => { $('.slog').classList.add('all'); sm.remove(); };
   $$('[data-sle]').forEach(b => b.onclick = () => stockLogDialog(d.stockLog.find(l => l.row === b.dataset.sle)));
@@ -4190,33 +4699,64 @@ function stockDialog(pid, lid) {
   };
 }
 function locationEditor(l) {
-  const isNew = !l; l = l || { name: '', note: '' };
+  const isNew = !l; l = l || { name: '', note: '', type: 'warehouse', active: true };
+  let type = l.type || 'warehouse', active = l.active !== false;
   const m = modal({ title: isNew ? '新增倉儲位置' : '編輯倉儲位置',
-    body: `<label class="field"><span>名稱</span><input class="inp" id="n" value="${esc(l.name)}" placeholder="例：展場、工作室二樓"></label><label class="field"><span>說明</span><input class="inp" id="o" value="${esc(l.note)}"></label>`,
+    body: `<label class="field"><span>名稱</span><input class="inp" id="n" value="${esc(l.name)}" placeholder="例：竝凱、沿岸、川兀、某某選物店"></label>
+      <div class="lbl lab" style="margin-bottom:8px">類型</div><div class="seg" id="lt" style="flex-wrap:wrap;margin-bottom:16px">${Object.entries(LOC_TYPE).map(([k, t]) => `<button type="button" data-v="${k}" class="${type === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <label class="field"><span>說明</span><input class="inp" id="o" value="${esc(l.note)}" placeholder="例：彰化生產、販售倉儲、展覽倉儲"></label>
+      <div class="togrow" style="border-top:1px solid var(--line)"><div>啟用<small>停用後手機不會出現這個倉儲，庫存與紀錄仍保留</small></div><button class="sw ${active ? 'on' : ''}" id="la" type="button"></button></div>`,
     foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
-  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveLocation', { id: l.id, name: $('#n', m).value, note: $('#o', m).value }), '已儲存'); m.close(); } catch (e) {} };
+  $$('#lt button', m).forEach(b => b.onclick = () => { type = b.dataset.v; $$('#lt button', m).forEach(x => x.classList.toggle('on', x === b)); });
+  const sw = $('#la', m); sw.onclick = () => { active = !active; sw.classList.toggle('on', active); };
+  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveLocation', { id: l.id, name: $('#n', m).value, note: $('#o', m).value, type, active }), '已儲存'); m.close(); } catch (e) {} };
   const del = $('#del', m);
   if (del) del.onclick = async () => { if (await confirmBox('刪除位置？', `「${l.name}」需要先清空庫存才能刪除。`, '刪除', true)) { try { await act(() => api('apiDeleteLocation', l.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 
-/* ---- 活動與目標 ---- */
+/* ---- 活動（2.0：可以有多個活動，同一時間一個進行中） ---- */
+const locNameA = id => ((A.d.locations.find(l => l.id === id) || {}).name || '');
 function vEvent() {
-  const d = A.d, st = d.settings, auto = d.sessions.reduce((a, s) => a + s.target, 0);
-  $('#am').innerHTML = head('活動與目標', '活動與目標', '設定每個場次的日期與時間。開啟「依時間自動切換」後，手機會在時間到時自動換到下一個場次。')
-    + `<div class="box"><h3>場次<span class="sp"></span><button class="btn sm pri" id="addS">＋ 新增場次</button></h3>
-        <div class="togrow" style="border-bottom:1px solid var(--line)"><div>依時間自動切換場次<small>開啟：銷售端依下表的日期與時間自動切換，不在任何時段內時記為「一般銷售」；關閉：銷售人員在「我」自己選擇</small></div><button class="sw ${st.autoSession ? 'on' : ''}" id="autoS" type="button"></button></div>
+  const d = A.d, full = A.full, st = d.settings, ev = d.ev, evs = full.events || [], auto = d.sessions.reduce((a, s) => a + s.target, 0);
+  const oc = {}; full.orders.forEach(o => { if (!counted(o)) return; const x = oc[o.eventId || ''] || (oc[o.eventId || ''] = { n: 0, u: 0, r: 0 }); x.n++; x.u += Number(o.units) || 0; x.r += Number(o.total) || 0; });
+  $('#am').innerHTML = head('活動', '活動', '每個活動有自己的場次、目標、現場倉儲、折扣券與贈品。同一時間只有一個「進行中」的活動，手機的展覽販售模式會使用它，並從它的現場倉儲出貨。', '<button class="btn pri" id="addEv">＋ 新增活動</button>')
+    + `<div class="box"><h3>活動列表<span class="sp"></span><span class="lab">${fmtN(evs.length)} 個</span></h3>
+      ${evs.length ? `<div class="scroll"><table class="t mcard evt"><thead><tr><th>活動</th><th>日期</th><th>現場倉儲</th><th>狀態</th><th class="r">售出（${esc(st.unit)}）</th><th class="r">營收</th><th></th></tr></thead><tbody>
+      ${evs.map(e => { const x = oc[e.id] || { n: 0, u: 0, r: 0 }, t = EV_TAG[e.status];
+        return `<tr class="${e.id === A.ev ? 'cur' : ''}"><td class="mtl mfull"><b style="font-weight:500">${esc(e.name)}</b>${e.note ? `<br><span class="faint" style="font-size:13px">${esc(e.note)}</span>` : ''}</td>
+          <td class="n">${esc([e.start, e.end].filter(Boolean).map(md).join(' – ') || '—')}</td><td>${esc(locNameA(e.locationId)) || '<span style="color:var(--amb)">未設定</span>'}</td>
+          <td><span class="tag ${t[1]}">${t[0]}</span></td><td class="r n">${fmtN(x.u)}</td><td class="r n">${money(x.r)}</td>
+          <td class="r mact" style="white-space:nowrap">${e.id !== A.ev ? `<button class="btn sm line" data-vev="${esc(e.id)}">檢視</button>` : '<span class="lab" style="margin-right:8px">檢視中</span>'}
+            ${e.status !== 'active' ? `<button class="btn sm pri" data-start="${esc(e.id)}">開始活動</button>` : `<button class="btn sm line" data-end="${esc(e.id)}">結束活動</button>`}
+            <button class="btn sm ghost" data-eev="${esc(e.id)}">編輯</button></td></tr>`; }).join('')}
+      </tbody></table></div>` : '<p class="muted">還沒有活動。按「新增活動」建立第一個，設定日期、現場倉儲與目標。</p>'}
+      <p class="lab" style="margin-top:14px">「開始活動」後手機才能用展覽販售模式結帳；結束後資料都會保留，可以隨時切回來查看。</p></div>`
+    + (ev ? `<div class="box"><h3>「${esc(ev.name)}」的場次<span class="sp"></span><button class="btn sm pri" id="addS">＋ 新增場次</button></h3>
+        <div class="togrow" style="border-bottom:1px solid var(--line)"><div>依時間自動切換場次<small>開啟：銷售端依下表的日期與時間自動切換，不在任何時段內時記為「一般銷售」；關閉：銷售人員在「我」自己選擇（所有活動共用這個設定）</small></div><button class="sw ${st.autoSession ? 'on' : ''}" id="autoS" type="button"></button></div>
         <div class="scroll"><table class="t" style="min-width:900px"><thead><tr><th style="width:140px">日期</th><th style="width:112px">開始</th><th style="width:112px">結束</th><th style="width:190px">場次名稱</th><th class="r" style="width:84px">預估（${esc(st.unit)}）</th><th style="min-width:220px">備註</th><th style="width:64px"></th></tr></thead><tbody>
         ${d.sessions.map(s => `<tr data-row="${esc(s.id)}"><td class="ed"><input type="date" data-f="date" value="${esc(s.date)}"></td><td class="ed"><input type="time" data-f="start" value="${esc(s.start)}"></td><td class="ed"><input type="time" data-f="end" value="${esc(s.end)}"></td><td class="ed"><input data-f="name" value="${esc(s.name)}" style="min-width:170px"></td><td class="ed"><input class="r n" type="number" data-f="target" value="${s.target}"></td><td class="ed"><input data-f="note" value="${esc(s.note)}" style="min-width:190px"></td><td class="r"><button class="btn sm ghost" data-del="${esc(s.id)}">刪除</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint" style="text-align:center;padding:40px">還沒有場次</td></tr>'}
         </tbody>${d.sessions.length ? `<tfoot><tr><td></td><td></td><td></td><td>合計</td><td class="r n">${fmtN(auto)}</td><td colspan="2"></td></tr></tfoot>` : ''}</table></div>
-        <p class="lab" style="margin-top:14px">修改後離開欄位就會自動儲存 · 同一天可以有多個場次（例如上午貴賓場、下午一般場）</p>
-      </div>
-      <div class="box" style="max-width:720px"><h3>活動資訊</h3><div style="height:16px"></div>
-        <label class="field"><span>活動名稱</span><input class="inp" id="ev_n" value="${esc(st.eventName)}" placeholder="例：VGhouse 展覽"></label>
-        <label class="field"><span>說明（總覽標題下方）</span><input class="inp" id="ev_note" value="${esc(st.eventNote)}" placeholder="例：只記錄銷售；財務與對帳由○○處理。"></label>
-        <div class="two"><label class="field"><span>總目標（0＝場次加總 ${fmtN(auto)}）</span><input class="inp n" id="ev_t" type="number" value="${esc(st.totalTarget)}"></label>
-        <label class="field"><span>計算單位</span><input class="inp" id="ev_u" value="${esc(st.unit)}" placeholder="件、隻、個"></label></div>
-        <button class="btn pri" id="ev_save">儲存活動資訊</button>
-      </div>`;
+        <p class="lab" style="margin-top:14px">修改後離開欄位就會自動儲存 · 同一天可以有多個場次（例如上午貴賓場、下午一般場）· 總目標 ${ev.target ? fmtN(ev.target) : '＝場次加總 ' + fmtN(auto)} ${esc(st.unit)}（在「編輯」修改）</p>
+      </div>` : '')
+    + `<div class="box" style="max-width:720px"><h3>計算單位</h3><div style="height:12px"></div>
+        <div class="row" style="gap:10px;align-items:flex-end"><label class="field" style="flex:1;margin:0"><span>所有活動共用</span><input class="inp" id="ev_u" value="${esc(st.unit)}" placeholder="件、隻、個"></label><button class="btn pri" id="ev_save">儲存</button></div></div>`;
+  $('#addEv').onclick = () => eventEditor();
+  $$('[data-eev]').forEach(b => b.onclick = () => eventEditor(evs.find(e => e.id === b.dataset.eev)));
+  $$('[data-vev]').forEach(b => b.onclick = () => { A.ev = b.dataset.vev; store.set('aev', A.ev); A.d = adminLens(A.full); renderAdmin(); });
+  $$('[data-start]').forEach(b => b.onclick = async () => {
+    const e = evs.find(x => x.id === b.dataset.start), cur = evs.find(x => x.status === 'active');
+    if (!e.locationId) { toast('請先按「編輯」設定這個活動的現場倉儲', 'err'); return eventEditor(e); }
+    if (!await confirmBox(`開始「${e.name}」？`, `手機的展覽販售模式會改用這個活動，並從「${locNameA(e.locationId)}」出貨。${cur ? `\n目前進行中的「${cur.name}」會改為已結束。` : ''}`, '開始活動')) return;
+    A.ev = e.id; store.set('aev', A.ev);
+    act(() => api('apiSetEventStatus', e.id, 'active'), '活動已開始');
+  });
+  $$('[data-end]').forEach(b => b.onclick = async () => {
+    const e = evs.find(x => x.id === b.dataset.end);
+    if (!await confirmBox(`結束「${e.name}」？`, '結束後手機就不能用展覽販售模式結帳，直到開始下一個活動。所有訂單與統計都會保留。', '結束活動', true)) return;
+    act(() => api('apiSetEventStatus', e.id, 'ended'), '活動已結束');
+  });
+  $('#ev_save').onclick = () => act(() => api('apiSaveSettings', { unit: $('#ev_u').value.trim() || '件' }), '已儲存');
+  if (!ev) return;
   $$('[data-row] input').forEach(i => i.onchange = () => {
     const tr = i.closest('tr'), v = f => $(`[data-f="${f}"]`, tr).value;
     act(() => api('apiSaveSession', { id: tr.dataset.row, date: v('date'), start: v('start'), end: v('end'), name: v('name'), target: Number(v('target')) || 0, note: v('note') }), '已儲存');
@@ -4225,16 +4765,39 @@ function vEvent() {
   $$('[data-del]').forEach(b => b.onclick = async () => { if (await confirmBox('刪除場次？', '已登記的訂單會保留，但不再歸到這個場次的統計。', '刪除', true)) act(() => api('apiDeleteSession', b.dataset.del), '已刪除'); });
   $('#addS').onclick = () => {
     const last = d.sessions[d.sessions.length - 1];
-    const nd = last ? new Date(new Date(last.date + 'T12:00:00').getTime() + 864e5) : new Date();
-    act(() => api('apiSaveSession', { date: dKey(nd.getTime()), start: last ? last.start : '10:00', end: last ? last.end : '20:00', name: `活動第 ${d.sessions.length + 1} 天（週${WD[nd.getDay()]}）`, target: last ? last.target : 0, note: '' }), '已新增，請修改日期與名稱');
+    const nd = last ? new Date(new Date(last.date + 'T12:00:00').getTime() + 864e5) : ev.start ? new Date(ev.start + 'T12:00:00') : new Date();
+    act(() => api('apiSaveSession', { eventId: ev.id, date: dKey(nd.getTime()), start: last ? last.start : '10:00', end: last ? last.end : '20:00', name: `活動第 ${d.sessions.length + 1} 天（週${WD[nd.getDay()]}）`, target: last ? last.target : 0, note: '' }), '已新增，請修改日期與名稱');
   };
-  $('#ev_save').onclick = () => act(() => api('apiSaveSettings', { eventName: $('#ev_n').value.trim(), eventNote: $('#ev_note').value.trim(), totalTarget: Number($('#ev_t').value) || 0, unit: $('#ev_u').value.trim() || '件' }), '已儲存');
+}
+function eventEditor(e) {
+  const isNew = !e, full = A.full, evs = full.events || [];
+  const locs = A.d.locations.filter(l => l.active !== false || (e && l.id === e.locationId));
+  e = e || { name: '', note: '', start: '', end: '', locationId: (locs.find(l => l.type === 'event') || {}).id || '', target: 0 };
+  const m = modal({ title: isNew ? '新增活動' : '編輯活動',
+    body: `<label class="field"><span>活動名稱</span><input class="inp" id="en" value="${esc(e.name)}" placeholder="例：2027 春季市集"></label>
+      <label class="field"><span>說明（總覽標題下方，選填）</span><input class="inp" id="eo" value="${esc(e.note)}" placeholder="例：主辦方折扣券 150 元、抽獎每日 10 隻"></label>
+      <div class="two"><label class="field"><span>開始日期</span><input class="inp" type="date" id="es" value="${esc(e.start)}"></label><label class="field"><span>結束日期</span><input class="inp" type="date" id="ee" value="${esc(e.end)}"></label></div>
+      <div class="two"><label class="field"><span>現場倉儲（展覽販售從這裡扣庫存）</span><select class="inp" id="el"><option value="">請選擇</option>${locs.map(l => `<option value="${esc(l.id)}" ${l.id === e.locationId ? 'selected' : ''}>${esc(l.name)}（${esc(LOC_TYPE[l.type] || '倉儲')}）</option>`).join('')}</select></label>
+      <label class="field"><span>總目標（${esc(A.d.settings.unit)}，0＝場次加總）</span><input class="inp n" type="number" min="0" id="et" value="${esc(e.target)}"></label></div>
+      ${isNew && evs.length ? `<label class="field"><span>複製折扣券與贈品設定（選填）</span><select class="inp" id="ec"><option value="">不複製</option>${evs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+      <p class="note">現場倉儲建議新增一個「活動現場」類型的倉儲（在「庫存與倉儲」新增），活動前用調撥把貨從川兀帶過去，結束後再調回。</p>`,
+    foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">${isNew ? '新增' : '儲存'}</button>` });
+  $('#ok', m).onclick = async () => {
+    const ec = $('#ec', m);
+    try {
+      const id = await act(() => api('apiSaveEvent', { id: e.id, name: $('#en', m).value, note: $('#eo', m).value, start: $('#es', m).value, end: $('#ee', m).value, locationId: $('#el', m).value, target: $('#et', m).value, copyFrom: ec ? ec.value : '' }), isNew ? '已新增活動' : '已儲存');
+      if (isNew && id) { A.ev = id; store.set('aev', id); A.d = adminLens(A.full); renderAdmin(); }
+      m.close();
+    } catch (er) {}
+  };
+  const del = $('#del', m);
+  if (del) del.onclick = async () => { if (await confirmBox(`刪除「${e.name}」？`, '只能刪除還沒有訂單、贈品紀錄的活動；它的場次、折扣券、贈品設定會一起刪除。已經賣過的活動請改用「結束活動」。', '刪除', true)) { try { await act(() => api('apiDeleteEvent', e.id), '已刪除'); m.close(); } catch (er) {} } };
 }
 
 /* ---- 折扣券請款：提醒、建立請款單、確認入帳（都要二次確認） ---- */
 function claimState(d) {
   const by = {}; (d.claims || []).forEach(c => c.orderIds.forEach(id => by[id] = c));
-  const un = validOrders().filter(o => Number(o.couponAmount) > 0 && !by[o.orderId]);
+  const un = validEvOrders().filter(o => Number(o.couponAmount) > 0 && !by[o.orderId]);
   const pending = (d.claims || []).filter(c => c.status !== '已收款');
   return { by, un, unN: un.reduce((a, o) => a + Number(o.couponCount), 0), unAmt: un.reduce((a, o) => a + Number(o.couponAmount), 0),
     pending, pendingAmt: pending.reduce((a, c) => a + c.amount, 0) };
@@ -4277,7 +4840,7 @@ function claimDialog() {
     const { n, amt, os } = m._cur, note = $('#cnote', m).value.trim();
     const no = (d.claims || []).reduce((a, c) => Math.max(a, c.no), 0) + 1;
     if (!await confirmBox(`確認建立請款單 #${no}？`, `共 ${fmtN(n)} 張折扣券、請款金額 ${money(amt)}（${fmtN(os.length)} 筆訂單，統計到 ${md(upTo)}）。建立後這些訂單會標記為「已請款」；之後新增的折扣券會留到下一張請款單。`, '確認建立')) return;
-    try { const r = await act(() => api('apiCreateClaim', { upTo, note, expectAmount: amt }), '已建立請款單'); m.close(); } catch (e) {}
+    try { const r = await act(() => api('apiCreateClaim', { upTo, note, expectAmount: amt, eventId: (d.ev || {}).id || '' }), '已建立請款單'); m.close(); } catch (e) {}
   };
 }
 function receiveClaimDialog(c) {
@@ -4388,7 +4951,7 @@ function giftStats(d, gifts) {
 }
 function vPromo() {
   const d = A.d, st = d.settings, unit = st.unit;
-  const cs = couponStats(d, validOrders()), gs = giftStats(d, d.gifts);
+  const cs = couponStats(d, validEvOrders()), gs = giftStats(d, d.gifts);
   const pmap = Object.fromEntries(d.products.map(x => [x.id, x]));
   const c = (v, cls = 'r n') => `<td class="${cls}">${v}</td>`;
   $('#am').innerHTML = head('活動配合', '活動配合', '主辦方的折扣券、抽獎贈品，以及店家自己的公關贈送。折扣券在結帳時選擇，營收照原價計算，客人少付的部分列為向主辦方請款；抽獎贈品與公關贈送會扣庫存，但不計入售出與營收。', '<button class="btn pri" data-xls>導出 Excel</button>')
@@ -4452,7 +5015,7 @@ function couponEditor(x) {
       ${isNew ? '' : '<p class="note">修改面額只影響之後的訂單；已登記的訂單維持當時的面額。</p>'}`,
     foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
   const sw = $('#cact', m); sw.onclick = () => { active = !active; sw.classList.toggle('on', active); };
-  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveCoupon', { id: x.id, name: $('#cn', m).value, amount: $('#ca', m).value, maxPerOrder: $('#cm', m).value, note: $('#cnote', m).value, active }), '已儲存'); m.close(); } catch (e) {} };
+  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveCoupon', { id: x.id, ...(isNew ? { eventId: (A.d.ev || {}).id || '' } : {}), name: $('#cn', m).value, amount: $('#ca', m).value, maxPerOrder: $('#cm', m).value, note: $('#cnote', m).value, active }), '已儲存'); m.close(); } catch (e) {} };
   const del = $('#del', m); if (del) del.onclick = async () => { if (await confirmBox('刪除折扣券？', '已使用的訂單紀錄與請款統計會保留。之後若還要用，建議改成「停用」。', '刪除', true)) { try { await act(() => api('apiDeleteCoupon', x.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 function giveawayEditor(x) {
@@ -4469,14 +5032,14 @@ function giveawayEditor(x) {
     foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
   $$('#gpi .chip', m).forEach(b => b.onclick = () => b.classList.toggle('on'));
   const sw = $('#gact', m); sw.onclick = () => { active = !active; sw.classList.toggle('on', active); };
-  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveGiveaway', { id: x.id, name: $('#gn', m).value, dailyLimit: $('#gd', m).value, totalLimit: $('#gt', m).value, note: $('#gnote', m).value, active, productIds: $$('#gpi .chip.on', m).map(c => c.dataset.v) }), '已儲存'); m.close(); } catch (e) {} };
+  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveGiveaway', { id: x.id, ...(isNew ? { eventId: (A.d.ev || {}).id || '' } : {}), name: $('#gn', m).value, dailyLimit: $('#gd', m).value, totalLimit: $('#gt', m).value, note: $('#gnote', m).value, active, productIds: $$('#gpi .chip.on', m).map(c => c.dataset.v) }), '已儲存'); m.close(); } catch (e) {} };
   const del = $('#del', m); if (del) del.onclick = async () => { if (await confirmBox('刪除贈品活動？', '已送出的紀錄會保留在贈送紀錄與庫存異動。之後若還要用，建議改成「停用」。', '刪除', true)) { try { await act(() => api('apiDeleteGiveaway', x.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 
 /* ---- 人員與權限 ---- */
 /* 個人績效：只算已確認收款（已計入）的訂單 */
 function perfRows(d, range) {
-  const [a, b] = rangeOf(range), inR = o => o.time >= a && o.time < b && (range !== 'event' || d.sessions.some(s => s.id === o.sessionId));
+  const [a, b] = rangeOf(range), inR = o => o.time >= a && o.time < b && (range !== 'event' || evHas(o));
   const orders = d.orders.filter(inR), byId = {};
   const key = o => o.staffId || ('n:' + o.staffName);
   d.staff.forEach(u => byId[u.id] = { id: u.id, name: u.name, active: u.active, n: 0, units: 0, rev: 0, pre: 0, unconf: 0, voids: 0, last: 0 });
@@ -4492,7 +5055,7 @@ function perfBox(d) {
   const st = d.settings, rows = perfRows(d, A.prange), tot = rows.reduce((t, r) => ({ n: t.n + r.n, units: t.units + r.units, rev: t.rev + r.rev, pre: t.pre + r.pre, unconf: t.unconf + r.unconf }), { n: 0, units: 0, rev: 0, pre: 0, unconf: 0 });
   const max = Math.max(1, ...rows.map(r => r.rev));
   return `<div class="box"><h3>個人績效<span class="sp"></span>
-      <div class="seg" id="prg">${[['event', '活動期間'], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.prange === k ? 'on' : ''}">${t}</button>`).join('')}</div></h3>
+      <div class="seg" id="prg">${[['event', evLabel()], ['today', '今天'], ['7d', '7 天'], ['30d', '30 天'], ['all', '全部']].map(([k, t]) => `<button data-r="${k}" class="${A.prange === k ? 'on' : ''}">${t}</button>`).join('')}</div></h3>
     <div class="scroll"><table class="t perf" style="min-width:860px"><thead><tr><th>人員</th><th class="r">訂單數</th><th class="r">售出（${esc(st.unit)}）</th><th class="r">營收</th><th style="width:22%"></th><th class="r">客單價</th><th class="r">預購（${esc(st.unit)}）</th><th class="r">未確認</th><th>最近一筆</th></tr></thead><tbody>
     ${rows.map(r => `<tr><td><a href="#" data-ps="${esc(r.name)}" style="white-space:nowrap">${esc(r.name)}</a>${r.active ? '' : ' <span class="tag">停用</span>'}</td>
       <td class="r n">${fmtN(r.n)}</td><td class="r n">${fmtN(r.units)}</td><td class="r n">${money(r.rev)}</td>
@@ -4516,11 +5079,11 @@ function vPeople() {
           ${su ? `<button class="btn sm line" data-cp="${esc(su)}">複製連結</button>` : ''}
           <p class="note" style="margin-top:12px">把這個連結或 QR code 傳給大家。每個人打開後選自己的名字，那支手機就會綁定這個名字，其他手機不能再選。換手機時，在下表按「解除綁定」。</p></div>
       </div>
-      <div class="scroll"><table class="t"><thead><tr><th>名稱</th><th>預設倉儲</th><th class="r">訂單數</th><th>狀態</th><th>綁定的手機</th><th></th></tr></thead><tbody>
-      ${d.staff.map(u => `<tr><td>${esc(u.name)}</td><td>${esc((d.locations.find(l => l.id === u.locationId) || {}).name || '—')}</td><td class="r n">${fmtN(u.orders)}</td>
+      <div class="scroll"><table class="t"><thead><tr><th>名稱</th><th>預設倉儲</th><th>可用模式</th><th class="r">訂單數</th><th>狀態</th><th>綁定的手機</th><th></th></tr></thead><tbody>
+      ${d.staff.map(u => `<tr><td>${esc(u.name)}</td><td>${esc((d.locations.find(l => l.id === u.locationId) || {}).name || '—')}</td><td>${(u.modes || ['sale', 'daily']).map(k => `<span class="tag">${k === 'sale' ? '展覽販售' : '日常管理'}</span>`).join(' ')}</td><td class="r n">${fmtN(u.orders)}</td>
         <td>${u.active ? '<span class="tag ok">啟用</span>' : '<span class="tag red">停用</span>'}</td>
         <td>${u.uid ? `<div class="row" style="gap:12px;flex-wrap:nowrap"><span style="white-space:nowrap">${esc(u.boundDevice || '已綁定')}<br><span class="lab">${u.boundAt ? fmtDT(u.boundAt) : ''}</span></span><button class="btn sm line" data-ub="${esc(u.id)}" data-un="${esc(u.name)}">解除綁定</button></div>` : '<span class="faint">尚未綁定</span>'}</td>
-        <td class="r"><button class="btn sm line" data-eu="${esc(u.id)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="6" class="faint" style="text-align:center;padding:40px">還沒有人員</td></tr>'}
+        <td class="r"><button class="btn sm line" data-eu="${esc(u.id)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint" style="text-align:center;padding:40px">還沒有人員</td></tr>'}
       </tbody></table></div>
       <p class="note">停用人員後，他的手機會回到選名字畫面，過去訂單保留。</p>
     </div>
@@ -4544,15 +5107,17 @@ function vPeople() {
 }
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('已複製'); } catch (e) { modal({ title: '請手動複製', body: `<textarea class="inp" readonly style="min-height:80px">${esc(t)}</textarea>` }); } }
 function staffEditor(u) {
-  const isNew = !u; u = u || { name: '', locationId: A.d.settings.defaultLocationId, active: true };
-  let active = u.active;
+  const isNew = !u; u = u || { name: '', locationId: A.d.settings.defaultLocationId, active: true, modes: ['sale', 'daily'] };
+  let active = u.active, modes = (u.modes || ['sale', 'daily']).slice();
   const m = modal({ title: isNew ? '新增銷售人員' : '編輯銷售人員',
     body: `<label class="field"><span>名稱（手機上顯示的名字）</span><input class="inp" id="un" value="${esc(u.name)}" placeholder="例：小安"></label>
-      <label class="field"><span>預設出貨倉儲</span><select class="inp" id="ul">${A.d.locations.map(l => `<option value="${esc(l.id)}" ${l.id === u.locationId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>預設倉儲（沒有進行中的活動、或日常管理時預設選這個）</span><select class="inp" id="ul">${A.d.locations.map(l => `<option value="${esc(l.id)}" ${l.id === u.locationId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      <div class="lbl lab" style="margin-bottom:8px">手機可用的模式</div><div class="chips" id="umd">${[['sale', '展覽販售'], ['daily', '日常管理（入庫、出庫、調撥、盤點）']].map(([k, t]) => `<button type="button" class="chip ${modes.includes(k) ? 'on' : ''}" data-v="${k}">${t}</button>`).join('')}</div><div style="height:14px"></div>
       <div class="togrow" style="border-top:1px solid var(--line)"><div>啟用<small>停用後無法登記，過去的訂單仍保留</small></div><button class="sw ${active ? 'on' : ''}" id="ua" type="button"></button></div>`,
     foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
   const sw = $('#ua', m); sw.onclick = () => { active = !active; sw.classList.toggle('on', active); };
-  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveStaff', { id: u.id, name: $('#un', m).value, locationId: $('#ul', m).value, active }), '已儲存'); m.close(); } catch (e) {} };
+  $$('#umd .chip', m).forEach(b => b.onclick = () => { const k = b.dataset.v; modes = modes.includes(k) ? modes.filter(x => x !== k) : [...modes, k]; b.classList.toggle('on', modes.includes(k)); });
+  $('#ok', m).onclick = async () => { if (!modes.length) return toast('請至少開放一種模式', 'err'); try { await act(() => api('apiSaveStaff', { id: u.id, name: $('#un', m).value, locationId: $('#ul', m).value, active, modes }), '已儲存'); m.close(); } catch (e) {} };
   const del = $('#del', m); if (del) del.onclick = async () => { if (await confirmBox('刪除人員？', '已有訂單的人員無法刪除，請改為停用。', '刪除', true)) { try { await act(() => api('apiDeleteStaff', u.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 
