@@ -6,7 +6,7 @@
 <title>-ish銷售系統終端</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#D8D5CB">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-title" content="-ish銷售系統終端">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAACHUlEQVR42u2UTUhUURTH/+e+9+Z75tEYgQuRMIxqURQUumhhxARBkEQEEUnRFy2CIIkwKojZSIVQBEMQRCsRXBQFA60K0VaVFUESZoFBpG8+G9+8c08LJ6hp0llkbuasLvfcy+9/zv/eQyKCpQyFJY4GoAFoAOoCiID5r1mtF75NyzoqtIZod3zMuXqqolSksmCGiBTz2evndGamslMXQDPYA3sQAQGklB034qvmmwUiKAWvDMMAkcyVSs8ek+UDAMOoCTD/IP5yTouTPM3TH/1bu6AURHTmW/ZmH3+eVDE7drZfRWwVW5G7k5wbSQe2746evAQiEC1UQe72ZefKMaevxx0fA1G4+6h/247v6UEAICoMpbyJN023HlhrN7kvRhAI8ddps6XNPj9QGEqVP7wFUZXt1RX4NnbofBbMxspmANa6zdBcevoI7IFUoGNn6cnw7IVDga69wcR+nZlRdlNw1wEKhs01GyTnLN4if2fiN5OJyPKRacEwAZit7fGBYffVaP5uvzf5Lnr8IiBSyJI/CC01bTBrmCwABMqASPHh/fLr597U+/y9a/7OhPtytJQetHtvmC1tUswDqDwhpSQ3C69cv8kCEIj4yydYvtCew97UhLV+S7j7iOSdXCpprm6P9PRK2Y0cPEOhKIDQvhNGc+u8Vf/1o5mL5JmBnwqUAikwgwARKANEYK60nhlKVclf9lHRADQADcC/iR8BgOLMYzyyDgAAAABJRU5ErkJggg==">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -66,7 +66,6 @@ const DEFAULTS = {
   appName: '-ish',
   announcement: '',
   accent: '#E74118',
-  palette: { preset: 'warm', grid: true, light: { bg: '#D8D5CB', ink: '#35332C' }, dark: { bg: '#22211D', ink: '#DAD4BE' } },
   eventName: '',
   eventNote: '',
   totalTarget: 0,
@@ -93,7 +92,7 @@ const DEFAULTS = {
   slpMethods: ['CreditCard', 'ApplePay'],
   transferName: '轉帳',
   transferAccounts: [],
-  theme: 'light',
+  theme: 'dark',
   logoColorDark: '',
   logoColorLight: '',
   custPays: ['現金', '轉帳', '綠界掃碼'],
@@ -129,7 +128,7 @@ const MODES_ = ['sale', 'daily'];
 /** 不需登入：後台登入畫面需要的設定 */
 function apiPublicConfig() {
   const imgs = imageMap_(), st = settings_();
-  return { appName: st.appName, logo: imgs.logo || '', accent: st.accent, palette: st.palette };
+  return { appName: st.appName, logo: imgs.logo || '', accent: st.accent };
 }
 
 function setup(email) {
@@ -186,7 +185,7 @@ function setupVGhouseTemplate(email) {
 function apiLoginInfo() {
   const imgs = imageMap_(), st = settings_();
   return {
-    settings: { appName: st.appName, logo: imgs.logo || '', accent: st.accent, palette: st.palette, theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight },
+    settings: { appName: st.appName, logo: imgs.logo || '', accent: st.accent, theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight },
     staff: staffOut_().filter(function (u) { return u.active; }).map(function (u) { return { id: u.id, name: u.name, bound: !!u.uid && u.uid !== myUid_(), mine: !!u.uid && u.uid === myUid_() }; }),
   };
 }
@@ -243,7 +242,7 @@ function apiSummary(sid) {
   const acc = staff_(sid);
   const st = settings_();
   const ev = curEvent_();
-  return { summary: summary_(acc), stock: stockMap_(), stockX: stockCondMap_(), theme: st.theme, palette: st.palette, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight,
+  return { summary: summary_(acc), stock: stockMap_(), stockX: stockCondMap_(), theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight,
     event: ev, modes: staffModes_(acc), locations: locationsOut_(), shipTo: shipToOut_(), supplies: materialsOut_().filter(function (m) { return m.active; }), inReasons: reasonsOf_(st, 'in'), outReasons: reasonsOf_(st, 'out'), conds: condsOf_(st), mconds: mcondsOf_(st), levels: st.levels || {},
     coupons: evCoupons_(ev), giveaways: evGiveaways_(ev).filter(function (g) { return g.active; }),
     live: { prEnabled: st.prEnabled, prNeedTo: st.prNeedTo, prReasons: st.prReasons, staffEdit: st.staffEdit } };
@@ -592,17 +591,12 @@ function apiSaveSettings(s) {
   Object.keys(DEFAULTS).forEach(function (k) { if (s[k] !== undefined) cur[k] = s[k]; });
   if (s.transferAccounts !== undefined) cur.transferAccounts = cleanAccounts_(s.transferAccounts);
   cur.transferName = String(cur.transferName || '轉帳').trim() || '轉帳';
-  if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'light';
+  if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'dark';
   cur.slpMethods = (Array.isArray(cur.slpMethods) ? cur.slpMethods : []).filter(function (x) { return SLP_METHODS_.indexOf(x) >= 0; });
   if (!cur.slpMethods.length) cur.slpMethods = ['CreditCard'];
   cur.slpName = String(cur.slpName || '').trim() || 'SHOPLINE Payments';
   cur.custPays = (Array.isArray(cur.custPays) ? cur.custPays : []).map(function (x) { return String(x).trim(); }).filter(String);
   cur.prReasons = (Array.isArray(cur.prReasons) ? cur.prReasons : String(cur.prReasons || '').split(/[,，、\n]/)).map(function (x) { return String(x).trim().slice(0, 20); }).filter(String).slice(0, 12);
-  (function () { // 配色：底色＋文字色（淺色、深色畫面各一組）
-    const P = cur.palette || {}, D = DEFAULTS.palette, hx = function (v, d) { return /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toUpperCase() : d; };
-    cur.palette = { preset: ['warm', 'cool', 'paper', 'white', 'custom'].indexOf(P.preset) >= 0 ? P.preset : 'warm', grid: P.grid !== false,
-      light: { bg: hx((P.light || {}).bg, D.light.bg), ink: hx((P.light || {}).ink, D.light.ink) }, dark: { bg: hx((P.dark || {}).bg, D.dark.bg), ink: hx((P.dark || {}).ink, D.dark.ink) } };
-  })();
   ['logoColorDark', 'logoColorLight'].forEach(function (k) { var v = String(cur[k] || ''); cur[k] = v === 'accent' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''; });
   ['inReasons', 'outReasons'].forEach(function (k) {
     const seen = {};
@@ -2674,17 +2668,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .phonebox .scr .tile,.phonebox .scr .who{pointer-events:none}
 .phonebox .scr .m-h{position:static}
 .lcrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.pals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.pal{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line2);background:var(--surf);text-align:left;font:500 12px var(--mono);letter-spacing:.06em;color:var(--ink)}
-.pal:hover{border-color:var(--ink)}.pal.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-.pal.on b::before{content:'■ ';color:var(--ac)}
-.pal .pq{width:100%;aspect-ratio:5/3;position:relative;display:block;outline:1px solid rgba(0,0,0,.12)}
-.pal .pq i{position:absolute;left:12%;top:22%;width:34%;height:12%}.pal .pq i+i{left:56%;top:62%;width:30%}
-.pcrow{display:grid;grid-template-columns:84px repeat(2,minmax(0,1fr));gap:10px;align-items:center;margin-top:10px}
-.pcrow>span{font-size:13px;color:var(--ink2)}
-.pcrow label{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);background:var(--surf);padding:6px 8px;font:12px var(--mono);cursor:pointer}
-.pcrow input[type=color]{width:30px;height:22px;border:0;padding:0;background:none}
-@media (max-width:700px){.pals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 .lcrow>span{width:72px;font-size:13px;color:var(--ink2)}
 .lcrow .chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .lcrow .chip i{width:12px;height:12px;border:1px solid var(--line2);display:inline-block}
@@ -2777,123 +2761,8 @@ body.phone.dark .logo-w[data-d]>i, .phonebox .scr.dark .logo-w[data-d]>i{display
 body.phone:not(.dark) .logo-w[data-l]>i, .phonebox .scr:not(.dark) .logo-w[data-l]>i{display:block;background:var(--lcl)}
 body.phone.dark .logo-w[data-d]>img, .phonebox .scr.dark .logo-w[data-d]>img, body.phone:not(.dark) .logo-w[data-l]>img, .phonebox .scr:not(.dark) .logo-w[data-l]>img{opacity:0}
 
-/* =====================================================================
-   2.1 風格：暖灰終端機（參考：規格表、報價面板、NieR 選單、Bitsafe 海報）
-   暖灰底＋細格線、淺色面板、等寬大寫標籤、深色選取列、方塊進度條；品牌橘只當重點色
-   ===================================================================== */
-:root{
-  --bg:#D8D5CB;--surf:#ECEAE3;--soft:#E2DFD6;--tile:#CFCBBF;--line:#C2BEB1;--line2:#A6A193;
-  --ink:#35332C;--ink2:#68645A;--ink3:#938E80;--on-ink:#ECE9DF;--hdr:rgba(216,213,203,.94);
-  --ok:#3E6E45;--red:#B8361A;--amb:#9A6410;--edit:#F1E9CF;
-  --grid:rgba(53,51,44,.055);
-}
-body.phone.dark, .phonebox .scr.dark{
-  --bg:#22211D;--surf:#2C2B26;--soft:#2A2924;--tile:#363530;--line:#3D3B34;--line2:#55524A;
-  --ink:#DAD4BE;--ink2:#A49F8B;--ink3:#78745F;--on-ink:#22211D;--hdr:rgba(34,33,29,.94);
-  --ok:#8DBE8A;--red:#F07A5C;--amb:#E0A64B;--edit:#3A3524;--grid:rgba(218,212,190,.045);
-}
-html,body{background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px;background-attachment:fixed}
-body.printing{background-image:none}
-/* 等寬大寫：按鈕、標籤、分頁、表頭 */
-.btn,.chip,.seg button,.nav,.tabbar button,.opbtn span,.evtabs button,.modesw button,.cartbtn,.who,.tag{font-family:var(--mono)}
-.btn,.seg button,.chip{letter-spacing:.04em}
-.btn{min-height:42px;border-color:var(--ink);background:transparent;text-transform:uppercase;font-weight:500;font-size:13px}
-.btn:hover{background:var(--ink);color:var(--on-ink)}
-.btn.pri{background:var(--ink);color:var(--on-ink)}.btn.pri:hover{opacity:1;background:var(--ac);border-color:var(--ac);color:#fff}
-.btn.line{border-color:var(--line2)}.btn.line:hover{border-color:var(--ink)}
-.btn.ghost:hover{background:transparent;color:var(--ink);border-color:var(--ink)}
-.btn.danger{border-color:var(--red);color:var(--red)}.btn.danger:hover{background:var(--red);color:#fff}
-.btn.sm{min-height:30px;font-size:12px}
-.btn.medit{opacity:.45;border-color:transparent;text-transform:none}.btn.medit:hover{background:transparent;color:var(--ink);opacity:1;border-color:var(--line2)}
-.chip{background:var(--surf);border-color:var(--line2);font-size:13px;min-height:38px}
-.chip:hover{border-color:var(--ink)}
-.chip.on{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
-.seg button{background:var(--surf);font-size:12.5px}
-.seg button.on{background:var(--ink);color:var(--on-ink)}
-.inp{background:var(--surf);border-color:var(--line2)}
-.inp:focus{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ac)}
-.lab,.field>span,.spec>span:first-child,.day>summary{letter-spacing:.1em}
-.tag::before{border-radius:0;width:6px;height:6px}
-.sw,.sw::after{border-radius:0}
-.sw.on{background:var(--ac);border-color:var(--ac)}.sw.on::after{background:#fff}
-/* 方塊進度條（■■■□□） */
-.bar{height:3px;background:var(--line)}
-.bar.thick{height:12px;background:repeating-linear-gradient(90deg,var(--line) 0 10px,transparent 10px 13px)}
-.bar.thick i{-webkit-mask:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 13px);mask:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 13px)}
-.lvl{background:var(--surf);box-shadow:inset 0 0 0 1px var(--line2)}
-/* 面板：淺色卡片＋深色標題列（NieR） */
-.dlg{background:var(--surf)}
-.dlg-h{background:var(--ink);color:var(--on-ink);border-bottom:0;padding:14px 20px}
-.dlg-h h3{font:500 15px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase}
-.dlg-h h3::before{content:'■';margin-right:10px;color:var(--ac);font-size:11px;vertical-align:2px}
-.dlg-h .x{background:transparent;border-color:rgba(236,233,223,.45);color:var(--on-ink)}
-.dlg-h .x:hover{background:var(--on-ink);color:var(--ink)}
-.dlg-f{background:var(--soft);border-top:1px solid var(--line2)}
-.ov{background:rgba(53,51,44,.32);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#toast{font-family:var(--mono);letter-spacing:.04em;border-left:4px solid var(--ac)}
-/* 裝飾：標題下方的點點線 */
-.dots{height:6px;background:radial-gradient(circle,var(--ink3) 1px,transparent 1.6px) 0 50%/9px 6px repeat-x;opacity:.7}
-/* ===== 手機 ===== */
-.m-h{border-bottom:1px solid var(--ink)}
-.hero h1{font-weight:500;letter-spacing:-.03em}
-.hero .top .lab::before{content:'▪ ';color:var(--ac)}
-.hero .ann{background:var(--surf);border:1px solid var(--line2);border-left:3px solid var(--ac);padding:10px 12px}
-.stats{background:var(--surf);border-top:1px solid var(--ink);border-bottom:1px solid var(--line2);margin:0 18px;border-left:1px solid var(--line2);border-right:1px solid var(--line2)}
-.stat:first-child{border-left:0}
-.modesw{border:1px solid var(--ink);background:var(--surf)}
-.modesw button{text-transform:uppercase;letter-spacing:.06em;font-size:13px}
-.modesw button.on{background:var(--ink);color:var(--on-ink)}
-.opbtn{background:var(--surf);border-color:var(--line2);position:relative}
-.opbtn:hover,.opbtn:active{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
-.opbtn:hover span,.opbtn:active span{color:var(--on-ink)}
-.opbtn b::before{content:'■';font-size:9px;color:var(--ac);margin-right:8px;vertical-align:3px}
-.opbtn span{font-size:11.5px;letter-spacing:.04em}
-.ph{background:var(--tile);box-shadow:inset 0 0 0 1px var(--line)}
-.t-n{font-weight:500}
-.badge{font-family:var(--mono)}
-.gift,.bund,.pend{background:var(--surf)}
-.srow,.cline,.ord,.mat,.fbi,.linkrow,.togrow{border-bottom-style:dashed;border-bottom-color:var(--line2)}
-.sec h2::before,.csec::before{content:'';display:inline-block;width:8px;height:8px;background:var(--ink);margin-right:10px;vertical-align:3px}
-.csec{border-bottom-color:var(--ink)}
-.cartbtn{background:var(--ink);font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;font-size:13.5px}
-.cartbtn .cnt{background:var(--ac);color:#fff}
-.tabbar{background:var(--surf);border-top:1px solid var(--ink)}
-.tabbar button{text-transform:uppercase;letter-spacing:.06em;font-size:10.5px}
-.tabbar button.on{background:var(--ink);color:var(--on-ink)}
-.tabbar button.on::before{top:0;left:0;right:0;height:3px}
-.empty{background:var(--surf)}
-/* ===== 後台 ===== */
-.a-side{background:var(--surf);border-right:1px solid var(--ink)}
-.nav{text-transform:uppercase;letter-spacing:.08em;font-size:12.5px;min-height:38px;margin:1px 0}
-.nav::before{width:7px;height:7px;border:1px solid var(--line2)}
-.nav:hover{background:var(--soft)}
-.nav.on{background:var(--ink);color:var(--on-ink);font-weight:500}
-.nav.on::before{background:var(--ac);border-color:var(--ac)}
-.a-side .me{border-top:1px dashed var(--line2);font-family:var(--mono);font-size:11.5px}
-.a-head{border-bottom:0;position:relative;padding-bottom:30px}
-.a-head::after{content:'';position:absolute;left:0;right:0;bottom:0;height:6px;background:radial-gradient(circle,var(--ink3) 1px,transparent 1.6px) 0 50%/9px 6px repeat-x;border-top:1px solid var(--ink);padding-top:0}
-.a-head h1{font-weight:500;letter-spacing:-.04em}
-.crumb.lab::before,.crumb::before{content:'▪ ';color:var(--ac)}
-.box{background:var(--surf);border:1px solid var(--line2);padding:20px 22px 22px;margin-bottom:28px}
-.box>h3{font:500 14px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding-bottom:12px}
-.box>h3::before{content:'';width:8px;height:8px;background:var(--ink);flex:none;align-self:center;margin-right:2px}
-.box .box{background:transparent;border:0;padding:0}
-.kpis{background:var(--surf);border:1px solid var(--line2);border-top:1px solid var(--ink)}
-.kpi:first-child{padding-left:20px}
-.t th{font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;font-weight:500;font-size:11px}
-.t td{border-bottom-style:dashed}
-.t tbody tr:hover td{background:rgba(53,51,44,.04)}
-.lcard{background:var(--bg);border-color:var(--line2)}
-.lcard .big{font-family:var(--sans)}
-.lvcell:hover{border-color:var(--ink);background:var(--bg)}
-.evtabs{border-bottom:1px solid var(--ink)}
-.evtabs button.on{background:var(--ink);color:var(--on-ink)}
-.claimal{background:var(--surf)}
-.note{border-left-color:var(--ac);background:var(--soft);padding:8px 12px}
-.drop,.imgbox{background:var(--soft)}
-.a-side .logo{margin-bottom:30px}
 .shipt td{vertical-align:top}
-.shipbox{margin-top:18px;border:1px solid var(--ink);padding:4px 14px 10px;background:var(--surf)}
+.shipbox{margin-top:18px;border:1px solid var(--ink);padding:4px 14px 10px}
 </style>
 </head>
 <body>
@@ -2947,41 +2816,7 @@ const logoHTML = (st, h = 18, plain) => {
 };
 document.documentElement.style.setProperty('--lm', `url('${LOGO}')`);
 const setAccent = c => { if (/^#[0-9a-f]{6}$/i.test(c || '')) document.documentElement.style.setProperty('--ac', c); };
-/* ---- 配色：只選底色＋文字色，面板、線條、次要文字的深淺自動算 ---- */
-const PALETTES = {
-  warm: { name: '暖灰', light: { bg: '#D8D5CB', ink: '#35332C' }, dark: { bg: '#22211D', ink: '#DAD4BE' } },
-  cool: { name: '冷灰', light: { bg: '#D3D6D8', ink: '#2A2E32' }, dark: { bg: '#1C1F22', ink: '#D2D7DB' } },
-  paper: { name: '米白', light: { bg: '#F1EEE6', ink: '#1F1E1B' }, dark: { bg: '#1B1A18', ink: '#EFEBE1' } },
-  white: { name: '純白', light: { bg: '#FFFFFF', ink: '#111111' }, dark: { bg: '#121212', ink: '#F2F2F2' } },
-};
-const DEF_PAL = { preset: 'warm', grid: true, light: PALETTES.warm.light, dark: PALETTES.warm.dark };
-const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const mixHex = (a, b, t) => '#' + hexRGB(a).map((v, i) => Math.round(v + (hexRGB(b)[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
-const rgba = (h, a) => `rgba(${hexRGB(h).join(',')},${a})`;
-const lumOf = h => { const [r, g, b] = hexRGB(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
-function palOf(p) { p = p || {}; const ok = h => /^#[0-9a-f]{6}$/i.test(h || ''); const pre = PALETTES[p.preset];
-  const pick = m => pre ? pre[m] : { bg: ok((p[m] || {}).bg) ? p[m].bg : DEF_PAL[m].bg, ink: ok((p[m] || {}).ink) ? p[m].ink : DEF_PAL[m].ink };
-  return { preset: p.preset || 'warm', grid: p.grid !== false, light: pick('light'), dark: pick('dark') }; }
-/** 由底色＋文字色算出整組顏色變數 */
-function palVars(c, grid) {
-  const bg = c.bg, ink = c.ink, light = lumOf(bg) > lumOf(ink);
-  const v = light
-    ? { bg, ink, surf: mixHex(bg, '#FFFFFF', .5), soft: mixHex(bg, '#FFFFFF', .22), tile: mixHex(bg, ink, .07), line: mixHex(bg, ink, .17), line2: mixHex(bg, ink, .33), ink2: mixHex(ink, bg, .33), ink3: mixHex(ink, bg, .5) }
-    : { bg, ink, surf: mixHex(bg, ink, .055), soft: mixHex(bg, ink, .035), tile: mixHex(bg, ink, .1), line: mixHex(bg, ink, .13), line2: mixHex(bg, ink, .26), ink2: mixHex(ink, bg, .3), ink3: mixHex(ink, bg, .5) };
-  v['on-ink'] = light ? v.surf : bg; v.hdr = rgba(bg, .94); v.grid = grid ? rgba(ink, light ? .055 : .045) : 'transparent';
-  v.edit = light ? mixHex(v.surf, '#F2C94C', .25) : mixHex(bg, '#E0A64B', .18);
-  return v;
-}
-const varsCSS = v => Object.entries(v).map(([k, x]) => `--${k}:${x}`).join(';');
-/** 套用到整個頁面（手機、後台、付款頁） */
-function applyPalette(p) {
-  const P = palOf(p); let el = document.getElementById('palvars');
-  if (!el) { el = document.createElement('style'); el.id = 'palvars'; document.head.appendChild(el); }
-  el.textContent = `:root{${varsCSS(palVars(P.light, P.grid))}}body.phone.dark{${varsCSS(palVars(P.dark, P.grid))}}`;
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', document.body.classList.contains('dark') ? P.dark.bg : P.light.bg);
-  return P;
-}
-try { applyPalette((store.get('lastSettings') || {}).palette); } catch (e) {}
+
 const I = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">${d}</svg>`;
 const ICON = {
   sell: I('<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/>'),
@@ -3355,7 +3190,7 @@ function applyTheme(t) {
   if (t) store.set('lastTheme', t); else t = curTheme();
   const dark = isDarkTheme(t);
   document.body.classList.toggle('dark', dark);
-  const P = palOf((store.get('lastSettings') || {}).palette), m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? P.dark.bg : P.light.bg);
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#121212' : '#ffffff');
 }
 function startSell() {
   document.body.classList.add('phone');
@@ -3377,7 +3212,6 @@ async function pickName(msg) {
   try { info = await api('apiLoginInfo'); } catch (e) { return errorScreen(e); }
   setAccent(info.settings.accent);
   store.set('lastSettings', info.settings);
-  applyPalette(info.settings.palette);
   if (info.settings.theme) applyTheme(info.settings.theme);
   app.innerHTML = `<div class="m" style="padding:calc(28px + env(safe-area-inset-top)) 18px 40px">
     ${logoHTML(info.settings, 20)}
@@ -3397,10 +3231,9 @@ async function bootSell() {
   try { M.data = await api('apiBootstrap', M.sid, deviceName()); } catch (e) { if (e.handled) return; return errorScreen(e); }
   setUrlStaff(M.sid);
   const d = M.data, st = d.settings;
-  store.set('lastSettings', { appName: st.appName, logo: st.logo, accent: st.accent, palette: st.palette, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight });
+  store.set('lastSettings', { appName: st.appName, logo: st.logo, accent: st.accent, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight });
   setAccent(st.accent);
-  applyPalette(st.palette);
-  applyTheme(st.theme || 'light');
+  applyTheme(st.theme || 'dark');
   M.user = d.user;
   const pick = (v, list) => list.includes(v) ? v : list[0] || '';
   M.payment = pick(store.get('payment'), payOptions(st));
@@ -4486,7 +4319,6 @@ async function refreshSummary(force) {
     ['inReasons', 'outReasons', 'conds', 'levels'].forEach(k => { if (r[k]) M.data.settings[k] = r[k]; });
     M.data.summary = r.summary; M.data.stock = r.stock; if (r.coupons) M.data.coupons = r.coupons; if (r.giveaways) M.data.giveaways = r.giveaways; if (r.live) Object.assign(M.data.settings, r.live);
     const ms = M.data.settings; if (r.theme && r.theme !== ms.theme) { ms.theme = r.theme; applyTheme(r.theme); }
-    if (r.palette && JSON.stringify(r.palette) !== JSON.stringify(ms.palette)) { ms.palette = r.palette; store.set('lastSettings', { ...store.get('lastSettings', {}), palette: r.palette }); applyPalette(r.palette); applyTheme(); }
     if ('logoColorDark' in r && (r.logoColorDark !== ms.logoColorDark || r.logoColorLight !== ms.logoColorLight)) { ms.logoColorDark = r.logoColorDark; ms.logoColorLight = r.logoColorLight; store.set('lastSettings', { ...store.get('lastSettings', {}), logoColorDark: ms.logoColorDark, logoColorLight: ms.logoColorLight }); if (!document.querySelector('.ov')) { renderSell(); return; } }
     renderPending(); if (!document.querySelector('.ov')) { if (M.tab === 'sell') renderHome(); else if (M.tab === 'inv') renderInv(); } } catch (e) {}
 }
@@ -4874,7 +4706,7 @@ async function startPay(key) {
   centerScreen('<div class="spin"></div>');
   let info;
   try { info = await api('apiPayInfo', key); } catch (e) { return errorScreen(e, '無法付款'); }
-  setAccent(info.accent); applyPalette(info.palette);
+  setAccent(info.accent);
   renderPayPage(app, info, key);
 }
 function renderPayPage(root, info, key) {
@@ -4985,8 +4817,8 @@ async function loadAdmin() {
   A.full = await api('apiAdminData');
   A.d = adminLens(A.full);
   fbCheckNew(A.d.feedback || []);
-  setAccent(A.d.settings.accent); applyPalette(A.d.settings.palette);
-  store.set('lastSettings', { appName: A.d.settings.appName, logo: A.d.settings.logo, accent: A.d.settings.accent, palette: A.d.settings.palette });
+  setAccent(A.d.settings.accent);
+  store.set('lastSettings', { appName: A.d.settings.appName, logo: A.d.settings.logo, accent: A.d.settings.accent });
   renderAdmin();
 }
 async function act(fn, okMsg) {
@@ -6263,10 +6095,8 @@ function vAppSet() {
             <div class="swatches">${SW.map(c => `<button class="swatch ${c.toLowerCase() === String(dr.accent).toLowerCase() ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="cc" value="${esc(dr.accent)}" style="width:40px;height:30px;border:0;background:none;padding:0;margin-left:6px"></div>
           </div>
         </div>
-        <div class="lab" style="margin:20px 0 8px">配色（底色與文字，手機與後台一起套用）</div>
-        <div id="palbox"></div>
         <div class="lab" style="margin:20px 0 8px">畫面模式（所有店員手機）</div>
-        <div class="seg" id="thm">${[['dark', '深色'], ['light', '淺色'], ['auto', '跟隨手機']].map(([k, t]) => `<button type="button" data-t="${k}" class="${(dr.theme || 'light') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <div class="seg" id="thm">${[['dark', '深色'], ['light', '淺色'], ['auto', '跟隨手機']].map(([k, t]) => `<button type="button" data-t="${k}" class="${(dr.theme || 'dark') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <p class="note" style="margin-top:8px">「跟隨手機」會依每支手機自己的深色／淺色設定切換。客人的付款頁不受影響。</p>
         <div class="lab" style="margin:20px 0 8px">Logo 顏色</div>
         ${[['logoColorDark', '深色畫面'], ['logoColorLight', '淺色畫面']].map(([k, t]) => `<div class="lcrow" data-lk="${k}"><span>${t}</span>
@@ -6296,24 +6126,9 @@ function vAppSet() {
       </div>
     </div>
     <div><div class="phonebox"><div class="scr" id="pv"></div></div><p class="lab phonecap">即時預覽</p></div></div>`;
-  dr.palette = palOf(dr.palette);
-  const contrast = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-  const drawPal = () => {
-    const P = dr.palette, cards = [...Object.entries(PALETTES), ['custom', { name: '自訂', light: P.light, dark: P.dark }]];
-    $('#palbox').innerHTML = `<div class="pals">${cards.map(([k, c]) => `<button type="button" class="pal ${P.preset === k ? 'on' : ''}" data-pal="${k}"><span class="pq" style="background:linear-gradient(135deg,${c.light.bg} 50%,${c.dark.bg} 50%)"><i style="background:${c.light.ink}"></i><i style="background:${c.dark.ink}"></i></span><b>${c.name}</b></button>`).join('')}</div>
-      ${P.preset === 'custom' ? [['light', '淺色畫面'], ['dark', '深色畫面']].map(([m, t]) => `<div class="pcrow"><span>${t}</span>${[['bg', '底色'], ['ink', '文字']].map(([k, n]) => `<label><input type="color" data-pc="${m}.${k}" value="${P[m][k]}">${n} ${P[m][k]}</label>`).join('')}</div>
-        ${contrast(P[m].bg, P[m].ink) < 4.5 ? `<p class="note" style="color:var(--red);margin-top:6px">${t}的底色和文字太接近，字會看不清楚（對比 ${contrast(P[m].bg, P[m].ink).toFixed(1)}，建議 4.5 以上）。</p>` : ''}`).join('') : ''}
-      <div class="togrow" style="margin-top:12px"><div>背景格線<small>底色上的淡格線</small></div><button class="sw ${P.grid ? 'on' : ''}" id="palgrid" type="button"></button></div>
-      <p class="note" style="margin-top:6px">只要選底色和文字色，面板、線條、次要文字的深淺會自動算出來；重點色用上面的「主色」。</p>`;
-    $$('[data-pal]').forEach(b => b.onclick = () => { const k = b.dataset.pal; if (k !== 'custom') { dr.palette = palOf({ preset: k, grid: P.grid }); } else { dr.palette = { preset: 'custom', grid: P.grid, light: { ...P.light }, dark: { ...P.dark } }; } drawPal(); pv(); });
-    $$('[data-pc]').forEach(i => { i.oninput = () => { const [m, k] = i.dataset.pc.split('.'); dr.palette[m][k] = i.value.toUpperCase(); pv(); }; i.onchange = () => drawPal(); });
-    $('#palgrid').onclick = () => { dr.palette.grid = !dr.palette.grid; drawPal(); pv(); };
-  };
   const pv = () => {
     setAccent(dr.accent);
-    const dk = isDarkTheme(dr.theme || 'light');
-    $('#pv').classList.toggle('dark', dk);
-    $('#pv').style.cssText = varsCSS(palVars(dk ? dr.palette.dark : dr.palette.light, dr.palette.grid)) + ';background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px';
+    $('#pv').classList.toggle('dark', isDarkTheme(dr.theme || 'dark'));
     const today = dKey(Date.now());
     const sess = d.sessions.find(s => s.date === today) || d.sessions[0] || null;
     const ps = d.products.filter(p => p.active).slice(0, 4);
@@ -6322,7 +6137,7 @@ function vAppSet() {
       ${dr.show.stats ? statsHTML({ st: dr, t: { units: 86, revenue: 112400, pre: 6, myOrders: 12 } }) : ''}
       <div class="sec"><h2>品項</h2><span class="lab">${ps.length} items</span></div><div class="grid">${ps.map((p, i) => tileHTML(p, { st: dr, qty: i === 0 ? 2 : 0, stock: i === 1 ? 0 : stockTotal(d.stock, p.id) })).join('')}</div></div>`;
   };
-  drawPal(); pv();
+  pv();
   $$('[data-k]').forEach(i => i.oninput = () => { dr[i.dataset.k] = i.value; pv(); });
   $$('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg, p = b.dataset.path; if (p) dr[p][k] = !dr[p][k]; else dr[k] = !dr[k]; b.classList.toggle('on'); pv(); });
   $$('[data-c]').forEach(b => b.onclick = () => { dr.accent = b.dataset.c; $('#cc').value = b.dataset.c; $$('[data-c]').forEach(x => x.classList.toggle('on', x === b)); pv(); });
@@ -6340,7 +6155,7 @@ function vAppSet() {
   $('#lgf').onchange = async e => { try { logo = dr.logo = await processImage(e.target.files[0], false); $('#lg img').src = logo; pv(); } catch (er) { toast(er.message, 'err'); } };
   const lx = $('#lgx'); if (lx) lx.onclick = () => { logo = dr.logo = ''; $('#lg img').src = LOGO; lx.remove(); pv(); };
   $('#save').onclick = () => {
-    const out = {}; ['appName', 'announcement', 'accent', 'palette', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'custPays', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
+    const out = {}; ['appName', 'announcement', 'accent', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'custPays', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
     if (logo !== undefined) out.logo = logo;
     act(() => api('apiSaveSettings', out), '已儲存，手機幾秒內會自動套用');
   };
