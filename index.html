@@ -4784,18 +4784,19 @@ function recvEst(shipments) {
   });
   return est;
 }
-/** 要不要問：調撥到有追蹤的寄賣點（那裡已經有貨），或出貨單是寄售／買斷、而且之前出貨給同一個收貨方 */
+/** 要不要問：調撥（或寄賣）到寄賣點，或出貨單是寄售／買斷 → 一律問（第一次也問，對方手上可能原本就有貨）
+   o.lines：這次要出的品項 id，會一起列出來 */
 function remainPlan(o) {
-  const prods = (o.products || []).filter(p => p.active !== false || o.stock[p.id]);
+  const want = new Set(o.lines || []);
+  const prods = (o.products || []).filter(p => p.active !== false || want.has(p.id));
   if (o.toLoc && lbase(o.toLoc) === 'consign') {
-    const items = prods.map(p => ({ p, sys: (o.stock[p.id] || {})[o.toLoc.id] || 0 })).filter(x => x.sys > 0);
-    return items.length ? { name: o.toLoc.name, tracked: true, items } : null;
+    const items = prods.map(p => ({ p, sys: (o.stock[p.id] || {})[o.toLoc.id] || 0 })).filter(x => x.sys > 0 || want.has(x.p.id));
+    return items.length ? { name: o.toLoc.name, tracked: true, first: !items.some(x => x.sys > 0), items } : null;
   }
   if (o.ship && o.ship.on && ['寄售', '買斷'].includes(o.ship.mode) && o.ship.receiver.trim()) {
-    const e = (o.est || {})[o.ship.receiver.trim()];
-    if (!e || !e.n) return null;
-    const items = prods.map(p => ({ p, est: e.items[p.id] || 0 })).filter(x => x.est > 0);
-    return items.length ? { name: o.ship.receiver.trim(), tracked: false, mode: o.ship.mode, items, lastDate: e.lastDate, reportDate: e.reportDate } : null;
+    const e = (o.est || {})[o.ship.receiver.trim()] || { n: 0, items: {} };
+    const items = prods.map(p => ({ p, est: (e.items || {})[p.id] || 0 })).filter(x => x.est > 0 || want.has(x.p.id));
+    return items.length ? { name: o.ship.receiver.trim(), tracked: false, first: !e.n, mode: o.ship.mode, items, lastDate: e.lastDate, reportDate: e.reportDate } : null;
   }
   return null;
 }
@@ -4805,9 +4806,11 @@ function remainAsk(plan) {
     let done = false; const v = {};
     plan.items.forEach(x => { if (plan.tracked) v[x.p.id] = String(x.sys); });
     const m = modal({ title: `「${plan.name}」現在還剩多少？`,
-      body: `<p class="note" style="margin-top:0">${plan.tracked ? '這是有追蹤庫存的寄賣點。請填對方現在實際還剩的數量：系統庫存會改成你填的數字，少掉的記成「寄賣售出」，之後就能統計賣了多少。'
+      body: `<p class="note" style="margin-top:0">${plan.tracked ? (plan.first ? '系統裡這個寄賣點目前是 0。如果對方手上原本就有貨（例如系統上線前送過去的），請填現在剩多少，系統會記下來；沒有就留 0 或按「略過」。'
+          : '這是有追蹤庫存的寄賣點。請填對方現在實際還剩的數量：系統庫存會改成你填的數字，少掉的記成「寄賣售出」，之後就能統計賣了多少。')
+        : plan.first ? `第一次在系統出貨給「${esc(plan.name)}」（${esc(plan.mode)}）。如果對方手上原本就有貨，可以填現在剩多少，之後就能統計賣了多少；沒有就填 0 或按「略過」。只做統計，不會改我們的庫存。`
         : `上次出貨（${esc(plan.lastDate || '')}）之後，請問對方還剩多少？只用來統計賣了多少，不會改我們的庫存。`}</p>
-        <div class="rmlist">${plan.items.map(x => `<div class="rmrow"><span>${esc(pname(x.p))}<small>${plan.tracked ? `系統記錄 ${fmtN(x.sys)}` : `推算最多 ${fmtN(x.est)}${plan.reportDate ? '（含 ' + esc(plan.reportDate) + ' 回報）' : ''}`}</small></span>
+        <div class="rmlist">${plan.items.map(x => `<div class="rmrow"><span>${esc(pname(x.p))}<small>${plan.tracked ? `系統記錄 ${fmtN(x.sys)}` : x.est ? `推算最多 ${fmtN(x.est)}${plan.reportDate ? '（含 ' + esc(plan.reportDate) + ' 回報）' : ''}` : '之前沒有出過這個品項'}</small></span>
           <input class="inp n" type="number" min="0" inputmode="numeric" data-rm="${esc(x.p.id)}" value="${esc(v[x.p.id] || '')}" placeholder="${plan.tracked ? '' : '剩幾個'}"></div>`).join('')}</div>
         <p class="lab" style="text-transform:none;margin-top:12px">不知道的品項留空就不記。</p>`,
       foot: `<button class="btn ghost" id="rmskip">略過，這次不記</button><span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="rmok">記下並繼續</button>` });
@@ -4952,7 +4955,7 @@ function opSheet(type, pre) {
     let remain = null;
     if (!isM && (type === 'move' || type === 'out')) {
       const toLoc = asMove() ? locs.find(l => l.id === f.cons) : type === 'move' ? locs.find(l => l.id === f.to) : null;
-      const plan = remainPlan({ toLoc, ship: sh.on && canShip() ? sh : null, products: d.products, stock: d.stock, est: Object.fromEntries((d.shipTo || []).map(x => [x.receiver, { n: x.n || 0, items: x.est || {}, lastDate: x.lastDate, reportDate: x.reportDate }])) });
+      const plan = remainPlan({ toLoc, lines: ls.map(x => x.p.id), ship: sh.on && canShip() ? sh : null, products: d.products, stock: d.stock, est: Object.fromEntries((d.shipTo || []).map(x => [x.receiver, { n: x.n || 0, items: x.est || {}, lastDate: x.lastDate, reportDate: x.reportDate }])) });
       if (plan) { remain = await remainAsk(plan); if (remain === false) return; }
     }
     const shTxt = sh.on && canShip() ? `\n出貨單：${sh.receiver}（${sh.mode}${sh.mode === '其他' && sh.modeNote ? '：' + sh.modeNote : ''}）${sh.carrier ? '・' + sh.carrier + ' ' + sh.tracking : ''}` : '';
@@ -5989,7 +5992,7 @@ function newShipment() {
     const toCons = f.dest === '寄賣' && f.cons;
     const op = toCons ? { type: 'move', locationId: f.loc, toLocationId: f.cons, note: ['寄賣', f.note].filter(Boolean).join('：') } : { type: 'out', locationId: f.loc, dest: f.dest, note: f.note };
     op.lines = lines; op.ship = shipPayload(sh);
-    { const plan = remainPlan({ toLoc: toCons ? d.locations.find(l => l.id === f.cons) : null, ship: Object.assign({ on: true }, sh), products: d.products, stock: d.stock, est: recvEst(A.full.shipments) });
+    { const plan = remainPlan({ toLoc: toCons ? d.locations.find(l => l.id === f.cons) : null, lines: lines.map(x => x.productId), ship: Object.assign({ on: true }, sh), products: d.products, stock: d.stock, est: recvEst(A.full.shipments) });
       if (plan) { const rm = await remainAsk(plan); if (rm === false) return; if (rm) op.remain = rm; } }
     try {
       let r; await act(async () => { r = await api('apiAdminStockOp', op); return r; }, '已出庫並產生出貨單');
@@ -6298,7 +6301,7 @@ function flowMoveDialog(from, to, item, isM) {
     if (over.length && !await confirmBox('超過庫存', `${over.map(x => pname(all.find(p => p.id === x.productId))).join('、')} 超過「${L(from).name}」目前的${condNm(st, cond, isM)}數量，調撥後會變成負數。`, '仍要調撥')) return;
     const op = { type: 'move', locationId: from, toLocationId: to, cond, note: $('#fnote', m).value.trim(), lines };
     if (sh.on) op.ship = shipPayload(sh);
-    if (!isM) { const plan = remainPlan({ toLoc: L(to), ship: sh.on ? sh : null, products: d.products, stock: d.stock, est: recvEst(A.full.shipments) });
+    if (!isM) { const plan = remainPlan({ toLoc: L(to), lines: lines.map(x => x.productId), ship: sh.on ? sh : null, products: d.products, stock: d.stock, est: recvEst(A.full.shipments) });
       if (plan) { const rm = await remainAsk(plan); if (rm === false) return; if (rm) op.remain = rm; } }
     try { let r; await act(async () => { r = await api('apiAdminStockOp', op); return r; }, `已調撥到「${L(to).name}」` + ''); m.close();
       if (r && r.shipNo) { const x = (A.full.shipments || []).find(y => y.docId === r.docId); if (x) shipView(x, A.d.settings, shipEditor); } } catch (e) {}
