@@ -1885,10 +1885,8 @@ function apiFlows(opt) {
   });
   Object.keys(edges).forEach(function (k) { const e = edges[k]; if (e.qty <= 0) { delete edges[k]; return; } delete e.docs; e.recs.sort(function (a, b) { return b.time - a.time; }); e.recs = e.recs.slice(0, 120); });
   locationsOut_().forEach(function (l) { if (l.active !== false || used['L:' + l.id]) nodes['L:' + l.id] = { id: 'L:' + l.id, name: l.name, side: 'loc', type: l.type, base: l.base, typeName: l.typeName, locId: l.id, active: l.active !== false, tier: l.tier, tord: l.tord }; });
-  // 已經刪除的倉儲：還有舊的調撥紀錄時，用紀錄上的名字顯示（標示已刪除），流向圖才不會缺端點
-  Object.keys(edges).forEach(function (k) { [edges[k].from, edges[k].to].forEach(function (id) {
-    if (id.indexOf('L:') === 0 && !nodes[id]) nodes[id] = { id: id, name: String(lname[id] || '') || '已刪除的倉儲', side: 'loc', type: 'warehouse', base: 'warehouse', typeName: '已刪除', locId: id.slice(2), active: false, deleted: true, tier: '', tord: '' };
-  }); });
+  // 已經刪除的倉儲不顯示：和它有關的調撥線一起拿掉
+  Object.keys(edges).forEach(function (k) { const e = edges[k]; if ([e.from, e.to].some(function (id) { return id.indexOf('L:') === 0 && !nodes[id]; })) delete edges[k]; });
   Object.keys(nodes).forEach(function (k) { if (nodes[k].side !== 'loc' && !Object.keys(edges).some(function (e) { return edges[e].from === k || edges[e].to === k; })) delete nodes[k]; });
   return { nodes: Object.keys(nodes).map(function (k) { return nodes[k]; }), edges: Object.keys(edges).map(function (k) { return edges[k]; }), days: days, kind: isMat ? 'm' : 'p' };
 }
@@ -2721,6 +2719,8 @@ p.err{color:var(--red)}
 .nav::before{content:'';width:6px;height:6px;background:transparent;flex:none}
 .nav:hover{color:var(--ink)}
 .nav.on{color:var(--ink);font-weight:500}.nav.on::before{background:var(--ac)}
+.nav.sub{min-height:32px;padding-left:42px;font-size:13px;gap:8px}.nav.sub::before{width:8px;height:1px;background:var(--line2)}.nav.sub.on::before{height:6px;width:6px;background:var(--ac)}
+.nav.pon{color:var(--ink)}
 .a-side .me{margin-top:auto;padding:16px 24px 0;border-top:1px solid var(--line);font-size:13px;word-break:break-all}
 .a-main{padding:28px clamp(20px,3.2vw,56px) 80px;max-width:1440px;width:100%}
 .crumb{margin-bottom:14px}
@@ -2822,6 +2822,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
   .mnav{display:none}
   .a-side.open .mnav{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;top:var(--mtop,60px);background:#fff;overflow-y:auto;overscroll-behavior:contain;z-index:41;border-top:1px solid var(--line);padding:6px 0 calc(24px + env(safe-area-inset-bottom));animation:mdrop .16s ease-out}
   .a-side.open .mnav .nav{width:100%;min-height:54px;padding:0 24px;font-size:17px;border-bottom:1px solid var(--line);flex:none}
+  .a-side.open .mnav .nav.sub{min-height:46px;padding-left:46px;font-size:15px}
   .a-side.open .mnav .nav::before{width:7px;height:7px}
   .a-side.open .mnav .me{display:block;margin-top:18px;padding:16px 24px 0;border-top:0;font-size:14px}
   .a-side.open .mnav .me .btn{min-height:44px;padding:0 22px}
@@ -2894,6 +2895,9 @@ body.phone.dark .logo-w[data-d]>img, .phonebox .scr.dark .logo-w[data-d]>img, bo
 .fev{font-size:12px;margin-bottom:6px}
 .fedit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--ac);background:var(--soft);padding:10px 14px;margin-bottom:12px;font-size:13px}
 .fedit b{font-weight:500;color:var(--ac)}.fedit .sp{flex:1}
+.foldh{cursor:pointer;user-select:none;gap:8px}.foldh .tw{display:inline-block;font-size:11px;transition:transform .15s;color:var(--ink3)}.fold.open .foldh .tw{transform:rotate(90deg)}
+.foldh .foldtx{font-size:12px;color:var(--ink2);border:1px solid var(--line2);padding:3px 10px;margin-left:10px}.foldh:hover .foldtx{border-color:var(--ink);color:var(--ink)}
+.fold:not(.open) .foldb{display:none}.fold:not(.open) .foldh{margin-bottom:0}
 .ltadd{border-style:dashed!important;color:var(--ink2)!important}
 .ltbase{display:grid;gap:8px;margin-bottom:6px}.ltbase button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font:inherit}
 .ltbase button span{font-size:12px;color:var(--ink3)}.ltbase button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
@@ -4997,7 +5001,8 @@ function renderPayPage(root, info, key) {
  * 後台：用 Google 帳號辨識，管理者名單內才能進入
  * ============================================================ */
 const A = { view: store.get('aview', 'dash'), ev: '', evOpen: '', evTab: 'ov', evf: '', range: 'all', prange: 'event', staff: '', sess: '*', q: '', conf: '', setf: '', prod: '' };
-const VIEWS = [['dash', '總覽'], ['orders', '訂單'], ['products', '商品與組合'], ['stock', '庫存與倉儲'], ['ship', '出貨單'], ['event', '活動'], ['people', '人員與權限'], ['appset', '銷售 App'], ['materials', '簡介資料'], ['system', '系統']];
+// 側邊欄順序；第三個值是「排入哪一塊」：不顯示在側邊欄，在那一塊的頁面上方用分頁切換
+const VIEWS = [['dash', '總覽'], ['stock', '庫存與倉儲'], ['ship', '出貨單', 'stock'], ['products', '商品與組合'], ['orders', '訂單'], ['event', '活動'], ['materials', '簡介資料', 'event'], ['appset', '銷售 App'], ['people', '人員與權限'], ['system', '系統']];
 
 /* 後台登入：Firebase「使用 Google 帳號登入」（登入狀態會記住，直到按「登出」） */
 async function adminLogin(msg = '') {
@@ -5089,10 +5094,10 @@ function renderAdmin() {
   const d = A.d, y = window.scrollY;
   app.innerHTML = `<div class="a">
     <aside class="a-side" id="aside">${logoHTML(d.settings, 16, true)}
-      <span class="mcur">${esc((VIEWS.find(v => v[0] === A.view) || VIEWS[0])[1])}</span>
+      <span class="mcur">${esc((VIEWS.find(v => v[0] === (viewParent(A.view) || A.view)) || VIEWS[0])[1])}</span>
       <button class="hamb" id="hamb" type="button" aria-label="開啟選單" aria-expanded="false" aria-controls="mnav"><span></span><span></span><span></span></button>
       <nav class="mnav" id="mnav">
-      ${(cs => VIEWS.map(([k, t]) => `<button class="nav ${A.view === k ? 'on' : ''}" data-v="${k}">${t}${k === 'event' && (cs.unAmt || cs.pendingAmt) ? '<span class="dot" title="有折扣券待請款或待入帳"></span>' : ''}${k === 'people' && fbNewCount(d) ? `<span class="nb" title="新回饋">${fbNewCount(d)}</span>` : ''}</button>`).join(''))(claimStateAll())}
+      ${(cs => VIEWS.filter(v => !v[2]).map(([k, t]) => `<button class="nav ${A.view === k || viewParent(A.view) === k ? 'on' : ''}" data-v="${k}">${t}${k === 'event' && (cs.unAmt || cs.pendingAmt) ? '<span class="dot" title="有折扣券待請款或待入帳"></span>' : ''}${k === 'people' && fbNewCount(d) ? `<span class="nb" title="新回饋">${fbNewCount(d)}</span>` : ''}</button>`).join(''))(claimStateAll())}
       <div class="me"><span class="lab">Google 帳號</span><br>${esc(d.me.email)}${REMOTE ? '<br><button class="btn sm line" id="logout" style="margin-top:10px">登出</button>' : ''}</div>
       </nav>
     </aside><main class="a-main" id="am"></main></div>`;
@@ -5121,9 +5126,14 @@ function cardLabels(root = document) {
   });
 }
 new MutationObserver(() => { const am = document.getElementById('am'); if (am) cardLabels(am); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+const viewParent = k => ((VIEWS.find(v => v[0] === k) || [])[2] || '');
+/** 排入同一塊的頁面：上方分頁（例：庫存與倉儲｜出貨單、活動｜簡介資料） */
+const viewTabs = () => { const p = viewParent(A.view) || A.view, g = VIEWS.filter(v => v[0] === p || v[2] === p); if (g.length < 2) return '';
+  return `<div class="evtabs vtabs">${g.map(([k, t]) => `<button type="button" class="${A.view === k ? 'on' : ''}" data-vt="${k}">${t}</button>`).join('')}</div>`; };
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-vt]'); if (!b || !$('#am') || !$('#am').contains(b)) return; A.view = b.dataset.vt; A.evOpen = ''; A.evCtx = ''; store.set('aview', A.view); renderAdmin(); window.scrollTo(0, 0); });
 const head = (crumb, title, desc, right = '') => A.evCtx && A.view === 'event'
   ? evHeadHTML() + `<div class="a-head sub"><div class="tt"><h2>${esc((EV_TABS.find(t => t[0] === A.evTab) || EV_TABS[0])[1])}</h2>${desc ? `<p>${desc}</p>` : ''}</div>${right}</div>`
-  : `<div class="lab crumb">後台 / ${esc(crumb)}</div><div class="a-head"><div class="tt"><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${right}</div>`;
+  : `<div class="lab crumb">後台 / ${viewParent(A.view) ? esc((VIEWS.find(v => v[0] === viewParent(A.view)) || [])[1]) + ' / ' : ''}${esc(crumb)}</div>${viewTabs()}<div class="a-head"><div class="tt"><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ''}</div>${right}</div>`;
 const EV_TABS = [['ov', '總覽'], ['sess', '場次'], ['orders', '訂單'], ['promo', '折扣券・贈品・請款'], ['set', '活動設定']];
 function evHeadHTML() {
   const ev = A.d.ev, t = EV_TAG[ev.status], cl = claimState(A.d);
@@ -5460,11 +5470,11 @@ function vStock() {
     + `<div class="seg stkind" id="stk"><button data-k="p" class="${A.stKind !== 'm' ? 'on' : ''}">商品庫存</button><button data-k="m" class="${A.stKind === 'm' ? 'on' : ''}">物料庫存<span class="lab" style="margin-left:6px;font-size:10px">${fmtN((d.supplies || []).length)}</span></button></div>`
     + flowBoxHTML({ kind: A.stKind === 'm' ? 'm' : 'p' }) + stockLevelBoxHTML(d, A.stKind === 'm' ? 'm' : 'p') + `
     <div class="cols stk1">
-      <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 500 筆</span></h3>
+      <div class="box fold ${slOpen() ? 'open' : ''}" id="slbox"><h3 class="foldh" id="slfold" role="button" tabindex="0" aria-expanded="${slOpen()}"><span class="tw">▸</span>庫存異動紀錄<span class="sp"></span><span class="lab">${(() => { const t = dKey(Date.now()), n = d.stockLog.filter(l => dKey(l.time) === t).length; return `今天 ${fmtN(n)} 筆・最近 ${fmtN(d.stockLog.length)} 筆`; })()}</span><span class="foldtx">${slOpen() ? '收起' : '展開'}</span></h3><div class="foldb">
         <div class="slbar"><label class="ck"><input type="checkbox" id="ckAll"> 全選</label><span class="lab" id="slsel">勾選要刪除的紀錄</span><span class="sp"></span><button class="btn sm danger" id="sldel" disabled>刪除已選</button></div>
         <div class="slog" style="max-height:460px;overflow:auto"><table class="t mcard scard" style="min-width:620px"><thead><tr><th>時間</th><th>品項</th><th>位置</th><th class="r">變動</th><th class="r">結存</th><th>原因</th><th></th></tr></thead><tbody>
         ${d.stockLog.map(l => `<tr class="${l.status === '作廢' ? 'void' : ''}"><td class="n faint mtl" style="white-space:nowrap"><label class="ck">${slSelectable(l) ? `<input type="checkbox" data-ck="${esc(l.row)}">` : '<input type="checkbox" disabled title="抽獎贈品／公關贈送請到「活動配合」作廢後再刪除">'} ${fmtDT(l.time)}</label></td><td class="mnl" style="white-space:nowrap">${esc(l.productName)}</td><td class="mnl mnr" style="white-space:nowrap">${esc(l.locationName)}</td><td class="r n mtr" style="color:${l.delta < 0 ? 'var(--red)' : 'var(--ok)'}">${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}${l.origDelta !== null ? `<br><span class="lab" style="color:var(--ink3)">原 ${l.origDelta > 0 ? '+' : ''}${fmtN(l.origDelta)}</span>` : ''}</td><td class="r n">${fmtN(l.balance)}</td><td class="faint mfull">${l.op ? `<span class="tag ${(OP_INFO[l.op] || [])[1] || ''}">${(OP_INFO[l.op] || [l.op])[0]}</span> ` : ''}${esc(l.reason)}${l.note ? `<br><span style="font-size:12px">${esc(l.note)}</span>` : ''}${l.status === '作廢' ? ' <span class="tag">已作廢</span>' : ''}${l.editedBy ? `<br><span class="tag" title="${esc(l.editedBy)} ${fmtDT(l.editedAt)}">已修改 ${md(dKey(l.editedAt))}</span>` : ''}</td><td class="r mact"><button class="btn sm ghost" data-sle="${esc(l.row)}">編輯</button></td></tr>`).join('') || '<tr><td colspan="7" class="faint">尚無紀錄</td></tr>'}
-      </tbody></table></div>${d.stockLog.length > 20 ? `<button class="btn line sm mmore" id="slMore" type="button">顯示全部 ${d.stockLog.length} 筆</button>` : ''}</div>
+      </tbody></table></div>${d.stockLog.length > 20 ? `<button class="btn line sm mmore" id="slMore" type="button">顯示全部 ${d.stockLog.length} 筆</button>` : ''}</div></div>
       <div class="box"><h3>倉儲位置<span class="sp"></span><button class="btn sm line" id="ltM">倉儲類型</button> <button class="btn sm pri" id="addL">＋ 新增</button></h3>
         ${d.locations.map(l => `<div class="linkrow"><span style="flex:1">${esc(l.name)} <span class="tag">${esc(ltname(l) || '倉儲')}</span>${l.active === false ? ' <span class="tag red">停用</span>' : ''}${l.id === d.settings.defaultLocationId ? ' <span class="tag ac">預設</span>' : ''}<br><span class="faint" style="font-size:13px">${esc(l.note) || '—'}</span></span><span class="n faint">${fmtN(locTot(l))}</span><button class="btn sm line" data-el="${esc(l.id)}">編輯</button></div>`).join('')}
         <p class="lab" style="margin-top:14px;text-transform:none">類型：${ltypesOfA(d.settings).map(t => esc(t.name)).join('、')}。可以按「倉儲類型」自己新增，每個類型選一種功能（生產、倉儲、活動現場、寄賣點）。寄賣點會追蹤剩多少；手機出庫選「寄賣」時可以選它。</p>
@@ -5481,6 +5491,8 @@ function vStock() {
   $$('#ctabs [data-cv]').forEach(b => b.onclick = () => { A[A.stKind === 'm' ? 'stCondM' : 'stCond'] = b.dataset.cv; vStock(); });
   const ac = $('#addCond'); if (ac) ac.onclick = () => addCondFlow(A.stKind === 'm');
 
+  { const fb = $('#slbox'), fh = $('#slfold'), tg = () => { const o = !fb.classList.contains('open'); fb.classList.toggle('open', o); fh.setAttribute('aria-expanded', o); $('.foldtx', fh).textContent = o ? '收起' : '展開'; A.slOpen = o; try { localStorage.setItem('ish_slopen', o ? '1' : '0'); } catch (e) {} };
+    fh.onclick = tg; fh.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tg(); } }; }
   const sm = $('#slMore'); if (sm) sm.onclick = () => { $('.slog').classList.add('all'); sm.remove(); };
   $$('[data-sle]').forEach(b => b.onclick = () => stockLogDialog(d.stockLog.find(l => l.row === b.dataset.sle)));
   const cks = $$('[data-ck]'), ckAll = $('#ckAll'), slDel = $('#sldel');
@@ -5618,6 +5630,8 @@ function ltypesDialog() {
     try { await act(() => api('apiSaveSettings', { ltypes: list }), '已儲存倉儲類型'); m.close(); } catch (e) {}
   };
 }
+/** 庫存異動紀錄收合狀態（預設收起；記在這台電腦） */
+function slOpen() { if (A.slOpen === undefined) { try { A.slOpen = localStorage.getItem('ish_slopen') === '1'; } catch (e) { A.slOpen = false; } } return A.slOpen; }
 function locationEditor(l) {
   const isNew = !l; l = l || { name: '', note: '', type: 'warehouse', active: true };
   let type = l.type || 'warehouse', active = l.active !== false;
@@ -6038,7 +6052,7 @@ function flowMoveDialog(from, to, item, isM) {
     const list = all.filter(p => showAll ? (have(p.id, cond) || p.id === item) : p.id === item);
     $('#fmv', m).innerHTML = `${cs.length > 1 ? `<div class="lbl lab">品況</div><div class="chips" id="fmc">${cs.map(c => `<button type="button" class="chip ${cond === c.id ? 'on' : ''}" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>` : ''}
       <div class="lbl lab">品項與數量</div>
-      ${list.map(p => { const h = have(p.id, cond); return `<div class="kprow" style="grid-template-columns:minmax(0,1fr) 110px auto"><span>${esc(pname(p))}<span class="kparts">「${esc(L(from).name)}」現有 ${fmtN(h)} ${esc(unitOf(st, p))}・「${esc(L(to).name)}」現有 ${fmtN(cond ? xQty(d.stockX, p.id, to, cond) : ((d.stock[p.id] || {})[to] || 0))}</span></span><input class="inp n" type="number" min="0" data-q="${esc(p.id)}" value="${esc(q[p.id] || '')}" placeholder="0"><button type="button" class="btn sm ghost" data-all="${esc(p.id)}" ${h > 0 ? '' : 'disabled'}>全部 ${fmtN(Math.max(0, h))}</button></div>`; }).join('') || `<p class="note">「${esc(L(from).name)}」沒有這個品況的庫存。</p>`}
+      ${list.map(p => { const h = have(p.id, cond); return `<div class="kprow" style="grid-template-columns:minmax(0,1fr) 110px 104px"><span>${esc(pname(p))}<span class="kparts">「${esc(L(from).name)}」現有 ${fmtN(h)} ${esc(unitOf(st, p))}・「${esc(L(to).name)}」現有 ${fmtN(cond ? xQty(d.stockX, p.id, to, cond) : ((d.stock[p.id] || {})[to] || 0))}</span></span><input class="inp n" type="number" min="0" data-q="${esc(p.id)}" value="${esc(q[p.id] || '')}" placeholder="0"><button type="button" class="btn sm ghost" data-all="${esc(p.id)}" ${h > 0 ? '' : 'disabled'} style="justify-content:flex-start;white-space:nowrap">全部 ${fmtN(Math.max(0, h))}</button></div>`; }).join('') || `<p class="note">「${esc(L(from).name)}」沒有這個品況的庫存。</p>`}
       ${!showAll ? '<button type="button" class="btn sm line" id="fsa">＋ 一起調撥其他品項</button>' : ''}
       <label class="field" style="margin-top:10px"><span>備註（選填）</span><input class="inp" id="fnote" placeholder="例：帶去展場、補貨"></label>
       ${!isM ? `<div class="togrow" style="margin-top:6px"><div>產生出貨單<small>送到寄賣點或其他單位時可以一起產生（單號 SH-年月日-序號）</small></div><button type="button" class="sw ${sh.on ? 'on' : ''}" id="fsh"></button></div>${sh.on ? `<div id="fshf">${shipFieldsHTML(sh, shipToAdmin())}</div>` : ''}` : ''}`;
