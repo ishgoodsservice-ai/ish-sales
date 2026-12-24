@@ -1846,7 +1846,7 @@ function apiFlows(opt) {
   const isMat = opt.kind === 'm', sups = indexBy_(read_('supplies'), 'id'), prods = indexBy_(read_('products'), 'id');
   const st = settings_(), inR = reasonsOf_(st, 'in'), outR = reasonsOf_(st, 'out');
   const catOf = function (list, n) { const r = list.filter(function (x) { return x.name === n; })[0]; return r ? r.cat : ''; };
-  const all = realLog_(), edges = {}, nodes = {}, used = {}, tin = {};
+  const all = realLog_(), edges = {}, nodes = {}, used = {}, tin = {}, lname = {};
   all.forEach(function (r) { if (r.ref === '調撥' && num_(r.delta) > 0 && r.status !== '作廢') { const k = r.productId + '|' + (r.cond || '') + '|' + ms_(r.time) + '|' + num_(r.delta); (tin[k] = tin[k] || []).push(r); } });
   const N = function (id, name, side, cat) { if (!nodes[id]) nodes[id] = { id: id, name: name, side: side, cat: cat || '' }; return id; };
   const add = function (from, to, l, q) {
@@ -1869,7 +1869,7 @@ function apiFlows(opt) {
     if (l.ref === '調撥') {
       if (d > 0) return;
       const pair = (tin[l.productId + '|' + (l.cond || '') + '|' + ms_(l.time) + '|' + (-d)] || []).filter(function (r) { return !l.docId || String(r.docId) === String(l.docId); })[0];
-      if (pair) add(L, 'L:' + pair.locationId, l, -d);
+      if (pair) { lname[L] = l.locationName; lname['L:' + pair.locationId] = pair.locationName; add(L, 'L:' + pair.locationId, l, -d); }
       return;
     }
     if (op === 'conv' || op === 'asm' || op === 'dis') return; // 同一個倉儲裡的轉換，不算流向
@@ -1885,6 +1885,10 @@ function apiFlows(opt) {
   });
   Object.keys(edges).forEach(function (k) { const e = edges[k]; if (e.qty <= 0) { delete edges[k]; return; } delete e.docs; e.recs.sort(function (a, b) { return b.time - a.time; }); e.recs = e.recs.slice(0, 120); });
   locationsOut_().forEach(function (l) { if (l.active !== false || used['L:' + l.id]) nodes['L:' + l.id] = { id: 'L:' + l.id, name: l.name, side: 'loc', type: l.type, base: l.base, typeName: l.typeName, locId: l.id, active: l.active !== false, tier: l.tier, tord: l.tord }; });
+  // 已經刪除的倉儲：還有舊的調撥紀錄時，用紀錄上的名字顯示（標示已刪除），流向圖才不會缺端點
+  Object.keys(edges).forEach(function (k) { [edges[k].from, edges[k].to].forEach(function (id) {
+    if (id.indexOf('L:') === 0 && !nodes[id]) nodes[id] = { id: id, name: String(lname[id] || '') || '已刪除的倉儲', side: 'loc', type: 'warehouse', base: 'warehouse', typeName: '已刪除', locId: id.slice(2), active: false, deleted: true, tier: '', tord: '' };
+  }); });
   Object.keys(nodes).forEach(function (k) { if (nodes[k].side !== 'loc' && !Object.keys(edges).some(function (e) { return edges[e].from === k || edges[e].to === k; })) delete nodes[k]; });
   return { nodes: Object.keys(nodes).map(function (k) { return nodes[k]; }), edges: Object.keys(edges).map(function (k) { return edges[k]; }), days: days, kind: isMat ? 'm' : 'p' };
 }
@@ -5777,7 +5781,8 @@ async function mountFlow(opt) {
   $('#fedit', box).onclick = () => { if (F.edit) return; F.edit = true; F.lay = {}; F.names = [...(A.d.settings.flowTiers || [])]; F.open = {}; F.sel = ''; if (box._flow) drawFlow(box, box._flow, kind); };
   let r; try { r = await api('apiFlows', { kind, days: F.days, item: F.item }); } catch (e) { $('#fwrap', box).innerHTML = `<p class="fempty">${esc(e.message)}</p>`; return; }
   if (!document.body.contains(box)) return;
-  box._flow = r; drawFlow(box, r, kind);
+  box._flow = r;
+  try { drawFlow(box, r, kind); } catch (e) { console.error(e); $('#fwrap', box).innerHTML = `<p class="fempty">流向圖畫不出來（${esc(e.message)}）。請重新整理；如果一直出現，請把這段文字傳給我們。</p>`; }
 }
 function drawFlow(box, r, kind) {
   const F = flowState(), d = A.d, st = d.settings, isM = kind === 'm', wrap = $('#fwrap', box), det = $('#fdet', box);
@@ -5786,7 +5791,7 @@ function drawFlow(box, r, kind) {
   const cs = condsK(st, isM), unit = (() => { const u = [...new Set(items.map(p => unitOf(st, p)))]; return u.length === 1 ? u[0] : isM ? '個' : '件'; })();
   const nm = id => (d.products.find(x => x.id === id) || (d.supplies || []).find(x => x.id === id) || { name: '?' });
   // 只畫倉儲點之間的流向；入庫、售出、其他出庫寫在各倉儲卡片裡
-  const locs = r.nodes.filter(n => n.side === 'loc'), E = r.edges.map((e, i) => Object.assign({ i }, e)), TE = E.filter(e => e.from.startsWith('L:') && e.to.startsWith('L:'));
+  const locs = r.nodes.filter(n => n.side === 'loc'), hasN = id => locs.some(n => n.id === id), E = r.edges.map((e, i) => Object.assign({ i }, e)), TE = E.filter(e => e.from.startsWith('L:') && e.to.startsWith('L:') && hasN(e.from) && hasN(e.to));
   const ext = id => { const o = { in: 0, sale: 0, out: 0, ins: [], outs: [] }; E.forEach(e => { if (e.to === id && !e.from.startsWith('L:')) { o.in += e.qty; o.ins.push(e); } if (e.from === id && !e.to.startsWith('L:')) { if (e.to === 'D:展覽販售') o.sale += e.qty; else o.out += e.qty; o.outs.push(e); } }); return o; };
   const tIn = id => TE.filter(e => e.to === id).reduce((a, e) => a + e.qty, 0), tOut = id => TE.filter(e => e.from === id).reduce((a, e) => a + e.qty, 0);
   const good = lid => items.reduce((a, p) => a + ((d.stock[p.id] || {})[lid] || 0), 0);
@@ -5817,8 +5822,8 @@ function drawFlow(box, r, kind) {
   if (F.edit) cols.forEach((c, k) => c.forEach((n, j) => { F.lay[n.id] = { tier: tiers[k], tord: j }; }));
   const locNode = n => { const lid = n.locId, open = !!F.open[n.id], x = ext(n.id), evs = evAt(lid);
     const rows = open ? items.map(p => ({ p, g: (d.stock[p.id] || {})[lid] || 0, x: cs.filter(c => c.id).map(c => [c, xQty(d.stockX, p.id, lid, c.id)]).filter(y => y[1]) })).filter(y => y.g || y.x.length) : [];
-    return `<div class="fn floc ${open ? 'open' : ''} ${n.active === false ? 'off' : ''} ${F.sel === n.id ? 'sel' : ''}" data-n="${esc(n.id)}" data-loc="${esc(lid)}" draggable="true">
-      <div class="fh"><span class="tw">▸</span><span>${esc(n.name)}</span><span class="ft">${esc(ltname(n) || '倉儲')}${n.active === false ? '・停用' : ''}</span></div>
+    return `<div class="fn floc ${open ? 'open' : ''} ${n.active === false ? 'off' : ''} ${F.sel === n.id ? 'sel' : ''}" data-n="${esc(n.id)}" ${n.deleted ? 'data-gone="1"' : `data-loc="${esc(lid)}" draggable="true"`}>
+      <div class="fh"><span class="tw">▸</span><span>${esc(n.name)}</span><span class="ft">${n.deleted ? '已刪除' : esc(ltname(n) || '倉儲') + (n.active === false ? '・停用' : '')}</span></div>
       <div class="fb">${evs.map(e => `<div class="fev"><span class="tag ${e.status === 'active' ? 'ok' : 'amb'}">${e.status === 'active' ? '進行中' : '準備中'}</span> ${esc(e.name)}</div>`).join('')}
         <div class="fq n">${fmtN(good(lid))}<small>${esc(unit)}${cs.length > 1 ? ' 良品' : ''}</small></div>${xs(lid).map(([c, q]) => ctagHTML(st, c.id, c.name, q, '', isM)).join('')}
         <div class="fio"><span>調入 <b>+${fmtN(tIn(n.id))}</b></span><span>調出 <i>−${fmtN(tOut(n.id))}</i></span></div>
@@ -5968,9 +5973,9 @@ function drawFlow(box, r, kind) {
     el.addEventListener('dragend', () => { el.classList.remove('dragging'); can.classList.remove('dragon'); $$('.floc.drop', can).forEach(x => x.classList.remove('drop')); drag = null; });
   });
   $$('.floc', can).forEach(el => {
-    el.addEventListener('dragover', ev => { if (drag && drag.loc !== el.dataset.loc) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; el.classList.add('drop'); } });
+    el.addEventListener('dragover', ev => { if (drag && el.dataset.loc && drag.loc !== el.dataset.loc) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; el.classList.add('drop'); } });
     el.addEventListener('dragleave', ev => { if (!el.contains(ev.relatedTarget)) el.classList.remove('drop'); });
-    el.addEventListener('drop', ev => { ev.preventDefault(); el.classList.remove('drop'); const g = drag; drag = null; if (g && g.loc !== el.dataset.loc) flowMoveDialog(g.loc, el.dataset.loc, g.item, isM); });
+    el.addEventListener('drop', ev => { ev.preventDefault(); el.classList.remove('drop'); const g = drag; drag = null; if (g && el.dataset.loc && g.loc !== el.dataset.loc) flowMoveDialog(g.loc, el.dataset.loc, g.item, isM); });
   });
   draw(); detail();
   box._redraw = null;
