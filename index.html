@@ -1833,6 +1833,28 @@ function stockOp_(op, who, staffId) {
       meta.dest = '盤點';
       changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), cond: cond, set: l.qty, reason: '盤點' + CN + W, ref: '日常', meta: meta }; });
     }
+    // 再次出貨給寄賣點／買斷店家：記下對方回報的剩餘數量（統計賣了多少）
+    if (op.remain && typeof op.remain === 'object' && !isMat && (type === 'out' || type === 'move')) {
+      const prods = indexBy_(read_('products'), 'id'), rm = {};
+      Object.keys(op.remain).forEach(function (pid) { const v = Math.round(Number(op.remain[pid])); if (prods[pid] && op.remain[pid] !== '' && op.remain[pid] !== null && isFinite(v) && v >= 0) rm[pid] = v; });
+      if (Object.keys(rm).length) {
+        if (meta.ship) { const sh = JSON.parse(meta.ship); sh.remain = rm; meta.ship = JSON.stringify(sh); }
+        const tgt = type === 'move' ? locs[op.toLocationId] : null;
+        // 有追蹤庫存的寄賣點：系統庫存改成回報的數字，少掉的記成「寄賣售出」
+        if (tgt && ltypeOf_(tgt.type, ltypesOf_(st)).base === 'consign') {
+          const cur = {}; read_('stock').forEach(function (r) { if (String(r.locationId) === String(tgt.id) && !String(r.cond || '')) cur[String(r.productId)] = num_(r.qty); });
+          const base = { staffId: staffId, staffName: who, note: '對方回報剩餘', partner: String(tgt.name), cond: '' };
+          const mOut = Object.assign({ op: 'out', docId: docId.replace(/^[A-Z]+/, 'OUT') + '-R', dest: '寄賣售出', cat: '銷售' }, base);
+          const mCnt = Object.assign({ op: 'count', docId: docId.replace(/^[A-Z]+/, 'CT') + '-R', dest: '寄賣回報' }, base);
+          const pre = [];
+          Object.keys(rm).forEach(function (pid) { const c = cur[pid] || 0;
+            if (rm[pid] < c) pre.push({ productId: pid, locationId: String(tgt.id), cond: '', delta: rm[pid] - c, reason: '寄賣售出：「' + tgt.name + '」回報剩餘 ' + rm[pid] + W, ref: '日常', meta: mOut });
+            else if (rm[pid] > c) pre.push({ productId: pid, locationId: String(tgt.id), cond: '', set: rm[pid], reason: '寄賣回報：「' + tgt.name + '」剩餘 ' + rm[pid] + W, ref: '日常', meta: mCnt });
+          });
+          changes = pre.concat(changes);
+        }
+      }
+    }
     applyStock_(changes);
     return { docId: docId, shipNo: shipNo, stock: stockMap_(), stockX: stockCondMap_() };
   } finally { lock.releaseLock(); }
@@ -1889,6 +1911,46 @@ function apiFlows(opt) {
   Object.keys(edges).forEach(function (k) { const e = edges[k]; if ([e.from, e.to].some(function (id) { return id.indexOf('L:') === 0 && !nodes[id]; })) delete edges[k]; });
   Object.keys(nodes).forEach(function (k) { if (nodes[k].side !== 'loc' && !Object.keys(edges).some(function (e) { return edges[e].from === k || edges[e].to === k; })) delete nodes[k]; });
   return { nodes: Object.keys(nodes).map(function (k) { return nodes[k]; }), edges: Object.keys(edges).map(function (k) { return edges[k]; }), days: days, kind: isMat ? 'm' : 'p' };
+}
+
+/** 單一倉儲的出入紀錄與合計（後台「倉儲水位」點倉儲卡片） */
+function apiLocationLog(opt) {
+  admin_();
+  opt = opt || {};
+  const lid = String(opt.locationId || ''), loc = locationsOut_().filter(function (l) { return l.id === lid; })[0];
+  if (!loc) throw new Error('找不到這個倉儲');
+  const days = Math.max(0, Math.round(Number(opt.days) || 0)), since = days ? Date.now() - days * 864e5 : 0;
+  const isMat = opt.kind === 'm', sups = indexBy_(read_('supplies'), 'id'), st = settings_(), outR = reasonsOf_(st, 'out');
+  const catOut = function (n) { const r = outR.filter(function (x) { return x.name === n; })[0]; return r ? r.cat : ''; };
+  const all = realLog_(), pair = {};
+  all.forEach(function (r) { if (r.ref === '調撥' && r.status !== '作廢') { const k = r.productId + '|' + (r.cond || '') + '|' + ms_(r.time) + '|' + Math.abs(num_(r.delta)) + '|' + (num_(r.delta) > 0 ? '+' : '-'); (pair[k] = pair[k] || []).push(r); } });
+  const T = { in: 0, tin: 0, tout: 0, sale: 0, out: 0, adjIn: 0, adjOut: 0, conv: 0 }, by = {}, items = {}, recs = [];
+  const bump = function (type, name, q, l) { const k = type + '|' + name, x = by[k] || (by[k] = { type: type, name: name, qty: 0, n: 0, docs: {} }); x.qty += q; const dk = String(l.docId || '') + '|' + ms_(l.time); if (!x.docs[dk]) { x.docs[dk] = 1; x.n++; } };
+  all.forEach(function (l) {
+    if (String(l.locationId) !== lid || l.status === '作廢' || !l.productId) return;
+    if (!!sups[l.productId] !== isMat) return;
+    if (since && ms_(l.time) < since) return;
+    const d = num_(l.delta); if (!d) return;
+    const op = String(l.op || ''); let type = '', name = '';
+    if (l.ref === '調撥') {
+      const other = (pair[l.productId + '|' + (l.cond || '') + '|' + ms_(l.time) + '|' + Math.abs(d) + '|' + (d > 0 ? '-' : '+')] || []).filter(function (r) { return String(r.locationId) !== lid && (!l.docId || String(r.docId) === String(l.docId)); })[0];
+      name = other ? String(other.locationName) : '其他倉儲';
+      if (d > 0) { type = 'tin'; T.tin += d; } else { type = 'tout'; T.tout -= d; }
+    } else if (op === 'conv' || op === 'asm' || op === 'dis') { type = 'conv'; name = String(l.dest || OP_NAMES_[op] || ''); T.conv += Math.abs(d); }
+    else if (l.kind === 'gift' || l.kind === 'pr') { type = 'out'; name = l.kind === 'gift' ? '抽獎贈品' : '公關贈送'; T.out -= d; }
+    else if (op === 'in') { type = 'in'; name = String(l.dest || '入庫'); T.in += d; }
+    else if (op === 'out') { name = String(l.dest || '出庫'); if ((l.cat || catOut(name)) === '銷售' && name !== '寄賣') { type = 'sale'; T.sale -= d; } else { type = 'out'; T.out -= d; } }
+    else if (op === 'count' || l.ref === '後台' || l.ref === '後台刪除') { type = 'adj'; name = op === 'count' ? (String(l.dest || '') === '寄賣回報' ? '寄賣回報' : '盤點') : '後台調整'; if (d > 0) T.adjIn += d; else T.adjOut -= d; }
+    else if (l.ref && l.ref !== '日常') { type = 'sale'; name = '展覽販售'; T.sale -= d; }
+    else { type = d > 0 ? 'in' : 'out'; name = '其他'; if (d > 0) T.in += d; else T.out -= d; }
+    bump(type, name, Math.abs(d), l);
+    if (type !== 'conv') { const it = items[l.productId] || (items[l.productId] = { productId: String(l.productId), plus: 0, minus: 0 }); if (d > 0) it.plus += d; else it.minus -= d; }
+    recs.push({ time: ms_(l.time), type: type, name: name, productId: String(l.productId), productName: String(l.productName), delta: d, balance: num_(l.balance), reason: String(l.reason || ''), staffName: String(l.staffName || ''), docId: String(l.docId || '') });
+  });
+  recs.sort(function (a, b) { return b.time - a.time; });
+  const groups = Object.keys(by).map(function (k) { const x = by[k]; delete x.docs; return x; }).sort(function (a, b) { return b.qty - a.qty; });
+  return { loc: loc, days: days, kind: isMat ? 'm' : 'p', totals: T, net: T.in + T.tin + T.adjIn - T.tout - T.sale - T.out - T.adjOut, groups: groups,
+    items: Object.keys(items).map(function (k) { return items[k]; }), recs: recs.slice(0, 400), count: recs.length };
 }
 
 /* ---- 出貨單：出庫（或調撥到寄賣點）時一起建立，記在那筆作業的異動紀錄上 ---- */
@@ -1948,9 +2010,18 @@ function apiMyShipment(sid, docId) {
 }
 /** 常用收貨方（帶出地址與合作方式） */
 function shipToOut_() {
-  const seen = {}, out = [];
-  shipmentsOut_().forEach(function (d) { if (seen[d.receiver]) return; seen[d.receiver] = 1; out.push({ receiver: d.receiver, address: d.address, mode: d.mode, contact: d.contact || '' }); });
-  return out.slice(0, 40);
+  const seen = {}, out = [], all = shipmentsOut_(), est = {};
+  // 推算對方現在還剩多少：最近一次回報的剩餘＋之後出貨的數量（還沒扣掉之後賣掉的）
+  all.slice().reverse().forEach(function (d) {
+    if (d.status === '作廢') return;
+    const e = est[d.receiver] || (est[d.receiver] = { n: 0, items: {}, reportDate: '' });
+    if (d.remain) { e.items = Object.assign({}, d.remain); e.reportDate = d.date; }
+    d.lines.forEach(function (l) { e.items[l.productId] = (e.items[l.productId] || 0) + l.qty; });
+    e.n++; e.lastDate = d.date;
+  });
+  all.forEach(function (d) { if (seen[d.receiver]) return; seen[d.receiver] = 1; const e = est[d.receiver] || { n: 0, items: {} };
+    out.push({ receiver: d.receiver, address: d.address, mode: d.mode, contact: d.contact || '', n: e.n, est: e.items, lastDate: e.lastDate || '', reportDate: e.reportDate || '' }); });
+  return out.slice(0, 60);
 }
 /** 把庫存異動依單號整理成一筆一筆的作業 */
 function opDocs_(filter, limit) {
@@ -2592,6 +2663,18 @@ body.phdrag{overflow:hidden}
 .step input.opn{width:64px;height:40px;border:0;border-inline:1px solid var(--line2);text-align:center;background:var(--surf);font-size:16px;font-weight:500}
 .step input.opn:focus{outline:none;background:var(--soft)}
 .cline .top{display:flex;align-items:baseline;gap:10px}
+.lcard[data-lc]{cursor:pointer;transition:border-color .12s}.lcard[data-lc]:hover{border-color:var(--ink)}.lcard .lcgo{margin-left:auto;font-size:11px;color:var(--ink3)}.lcard[data-lc]:hover .lcgo{color:var(--ink)}
+.ldlg{max-width:1080px}
+.ldnow{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line2)}.ldnow>div{display:flex;align-items:baseline;gap:8px}.ldnow b{font-size:30px;font-weight:300}.ldnow small{font-size:12px;color:var(--ink2)}.ldnow .ldnet{margin-left:auto}
+.ldtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px}
+.ldt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line2);background:var(--surf);padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer}.ldt b{font-size:22px;font-weight:400}.ldt small{font-size:11px;color:var(--ink3)}.ldt.on,.ldt:hover{border-color:var(--ink)}
+.pos{color:var(--ok)}.neg{color:var(--red)}
+.ldg{cursor:pointer}.ldg.on{background:var(--soft)}.ldi tr.on td{background:var(--soft)}
+.lvlist{margin-top:14px;border-top:1px solid var(--ink)}.lvrow{display:grid;grid-template-columns:minmax(0,1fr) 90px 100px 100px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.lvrow small{display:block;font-size:12px;color:var(--ink3);margin-top:2px}.lvrow .r small{display:inline}.lvrow.lvh{padding:8px 0;font-size:11px}.lvrow .inp{min-height:38px}
+@media (max-width:600px){.lvrow{grid-template-columns:minmax(0,1fr) 72px 72px}.lvrow>.r{display:none}}
+.rmlist{border-top:1px solid var(--line)}.rmrow{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.rmrow small{display:block;font-size:12px;color:var(--ink3);margin-top:2px}
 .cline.pin{background:var(--soft);margin-inline:-12px;padding-inline:12px;box-shadow:inset 3px 0 0 var(--ink)}
 .cline .nm{font-weight:500;flex:1;font-size:16px}
 .cline .ctl{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
@@ -4688,6 +4771,83 @@ function bindPhoneDrag(mm, locs, vl, isM) {
   });
 }
 
+/* ---- 再次出貨給寄賣點／買斷店家：先問對方還剩多少（統計賣了多少） ---- */
+// 收貨方的推算剩餘：最近一次回報的剩餘＋之後出貨的數量
+function recvEst(shipments) {
+  const est = {};
+  (shipments || []).slice().sort((a, b) => (a.no < b.no ? -1 : a.no > b.no ? 1 : a.time - b.time)).forEach(x => {
+    if (x.status === '作廢') return;
+    const e = est[x.receiver] || (est[x.receiver] = { n: 0, items: {}, reportDate: '' });
+    if (x.remain) { e.items = Object.assign({}, x.remain); e.reportDate = x.date; }
+    (x.lines || []).forEach(l => { e.items[l.productId] = (e.items[l.productId] || 0) + l.qty; });
+    e.n++; e.lastDate = x.date;
+  });
+  return est;
+}
+/** 要不要問：調撥到有追蹤的寄賣點（那裡已經有貨），或出貨單是寄售／買斷、而且之前出貨給同一個收貨方 */
+function remainPlan(o) {
+  const prods = (o.products || []).filter(p => p.active !== false || o.stock[p.id]);
+  if (o.toLoc && lbase(o.toLoc) === 'consign') {
+    const items = prods.map(p => ({ p, sys: (o.stock[p.id] || {})[o.toLoc.id] || 0 })).filter(x => x.sys > 0);
+    return items.length ? { name: o.toLoc.name, tracked: true, items } : null;
+  }
+  if (o.ship && o.ship.on && ['寄售', '買斷'].includes(o.ship.mode) && o.ship.receiver.trim()) {
+    const e = (o.est || {})[o.ship.receiver.trim()];
+    if (!e || !e.n) return null;
+    const items = prods.map(p => ({ p, est: e.items[p.id] || 0 })).filter(x => x.est > 0);
+    return items.length ? { name: o.ship.receiver.trim(), tracked: false, mode: o.ship.mode, items, lastDate: e.lastDate, reportDate: e.reportDate } : null;
+  }
+  return null;
+}
+/** 問剩餘數量：回傳 {品項: 數量}；略過回傳 null；取消回傳 false */
+function remainAsk(plan) {
+  return new Promise(res => {
+    let done = false; const v = {};
+    plan.items.forEach(x => { if (plan.tracked) v[x.p.id] = String(x.sys); });
+    const m = modal({ title: `「${plan.name}」現在還剩多少？`,
+      body: `<p class="note" style="margin-top:0">${plan.tracked ? '這是有追蹤庫存的寄賣點。請填對方現在實際還剩的數量：系統庫存會改成你填的數字，少掉的記成「寄賣售出」，之後就能統計賣了多少。'
+        : `上次出貨（${esc(plan.lastDate || '')}）之後，請問對方還剩多少？只用來統計賣了多少，不會改我們的庫存。`}</p>
+        <div class="rmlist">${plan.items.map(x => `<div class="rmrow"><span>${esc(pname(x.p))}<small>${plan.tracked ? `系統記錄 ${fmtN(x.sys)}` : `推算最多 ${fmtN(x.est)}${plan.reportDate ? '（含 ' + esc(plan.reportDate) + ' 回報）' : ''}`}</small></span>
+          <input class="inp n" type="number" min="0" inputmode="numeric" data-rm="${esc(x.p.id)}" value="${esc(v[x.p.id] || '')}" placeholder="${plan.tracked ? '' : '剩幾個'}"></div>`).join('')}</div>
+        <p class="lab" style="text-transform:none;margin-top:12px">不知道的品項留空就不記。</p>`,
+      foot: `<button class="btn ghost" id="rmskip">略過，這次不記</button><span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="rmok">記下並繼續</button>` });
+    m.onclose = () => { if (!done) res(false); };
+    $$('[data-rm]', m).forEach(i => i.oninput = () => { v[i.dataset.rm] = i.value; });
+    $('#rmskip', m).onclick = () => { done = true; m.close(); res(null); };
+    $('#rmok', m).onclick = () => {
+      const out = {}; Object.entries(v).forEach(([k, x]) => { if (String(x).trim() !== '' && Number(x) >= 0) out[k] = Math.round(Number(x)); });
+      done = true; m.close(); res(Object.keys(out).length ? out : null);
+    };
+  });
+}
+/** 寄賣・買斷店家統計：依出貨單與每次出貨時回報的剩餘，推算賣了多少 */
+function recvStats(shipments) {
+  const by = {};
+  (shipments || []).slice().sort((a, b) => (a.no < b.no ? -1 : a.no > b.no ? 1 : a.time - b.time)).forEach(x => {
+    if (x.status === '作廢' || !['寄售', '買斷'].includes(x.mode)) return;
+    const r = by[x.receiver] || (by[x.receiver] = { receiver: x.receiver, mode: x.mode, n: 0, shipped: 0, cum: {}, est: {}, rep: null, first: x.date, last: x.date });
+    if (x.remain) { const before = Object.assign({}, r.cum); const sold = {}; let sb = 0, rm = 0;
+      Object.entries(x.remain).forEach(([k, q]) => { sold[k] = Math.max(0, (before[k] || 0) - q); sb += before[k] || 0; rm += q; });
+      r.rep = { date: x.date, remain: x.remain, rmTot: rm, sold, soldTot: Object.values(sold).reduce((a, b) => a + b, 0), base: sb }; r.est = Object.assign({}, x.remain); }
+    (x.lines || []).forEach(l => { r.cum[l.productId] = (r.cum[l.productId] || 0) + l.qty; r.est[l.productId] = (r.est[l.productId] || 0) + l.qty; r.shipped += l.qty; });
+    r.n++; r.last = x.date; r.mode = x.mode;
+  });
+  return Object.values(by).sort((a, b) => (a.last < b.last ? 1 : -1));
+}
+function recvStatsHTML(all, d) {
+  const list = recvStats(all); if (!list.length) return '';
+  const P = id => (d.products.find(p => p.id === id) || { name: '?' });
+  return `<div class="box"><h3>寄賣・買斷店家統計<span class="sp"></span><span class="lab" style="text-transform:none">再次出貨給同一家時填的「對方還剩多少」</span></h3>
+    <div class="scroll"><table class="t"><thead><tr><th>收貨方</th><th>合作</th><th class="r">出貨</th><th class="r">累計出貨</th><th>最近回報</th><th class="r">推算已賣出</th><th class="r">售出率</th><th class="r">推算在店</th></tr></thead><tbody>
+    ${list.map(r => { const est = Object.values(r.est).reduce((a, b) => a + b, 0);
+      return `<tr><td>${esc(r.receiver)}<br><span class="faint" style="font-size:12px">${esc(r.first)} 起</span></td><td>${esc(r.mode)}</td><td class="r n">${r.n} 次</td><td class="r n">${fmtN(r.shipped)}</td>
+      <td>${r.rep ? `${esc(r.rep.date)}：剩 ${fmtN(r.rep.rmTot)}<br><span class="faint" style="font-size:12px">${Object.entries(r.rep.remain).map(([k, q]) => esc(pname(P(k))) + ' ' + q).join('、')}</span>` : '<span class="faint">還沒有回報</span>'}</td>
+      <td class="r n">${r.rep ? fmtN(r.rep.soldTot) : '—'}</td><td class="r n">${r.rep && r.rep.base ? Math.round(r.rep.soldTot / r.rep.base * 100) + '%' : '—'}</td><td class="r n">${r.rep ? fmtN(est) : '—'}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="lab" style="text-transform:none;margin-top:10px">推算已賣出＝回報當時之前累計出貨−回報剩餘；推算在店＝最近回報剩餘＋之後出貨的數量（還沒扣掉之後賣掉的）。有追蹤庫存的寄賣點，賣出數字也會記在那個倉儲的出入紀錄（「寄賣售出」）。</p></div>`;
+}
+const remainTxt = (rm, prods) => rm ? '\n對方回報剩餘：' + Object.entries(rm).map(([k, q]) => { const p = prods.find(x => x.id === k); return (p ? pname(p) : k) + ' ' + q; }).join('、') : '';
+
 /* ---- 入庫／出庫／調撥／盤點／品況轉換 ---- */
 function opSheet(type, pre) {
   if (!M.data.shipTo) M.data.shipTo = [];
@@ -4788,13 +4948,21 @@ function opSheet(type, pre) {
       : type === 'count' ? `盤點「${locName(f.loc)}」${CN}，庫存會改成點到的數量` : type === 'conv' ? `「${locName(f.loc)}」：${cn} → ${CNM(f.toCond)}`
       : isKitOp ? `${type === 'asm' ? '組裝' : '拆組'}「${locName(f.loc)}」\n零件：${Object.entries((() => { const nd = {}; ls.forEach(x => x.p.parts.forEach(pt => { nd[pt.id] = (nd[pt.id] || 0) + pt.qty * Number(x.v); })); return nd; })()).map(([id, q]) => sup(id).name + (type === 'asm' ? ' −' : ' +') + q).join('、')}`
       : asMove() ? `寄賣：「${locName(f.loc)}」→「${locName(f.cons)}」${CN}` : `從「${locName(f.loc)}」出庫${CN}· 原因：${f.dest}`;
+    // 再次出貨給寄賣點／買斷店家：先問對方還剩多少
+    let remain = null;
+    if (!isM && (type === 'move' || type === 'out')) {
+      const toLoc = asMove() ? locs.find(l => l.id === f.cons) : type === 'move' ? locs.find(l => l.id === f.to) : null;
+      const plan = remainPlan({ toLoc, ship: sh.on && canShip() ? sh : null, products: d.products, stock: d.stock, est: Object.fromEntries((d.shipTo || []).map(x => [x.receiver, { n: x.n || 0, items: x.est || {}, lastDate: x.lastDate, reportDate: x.reportDate }])) });
+      if (plan) { remain = await remainAsk(plan); if (remain === false) return; }
+    }
     const shTxt = sh.on && canShip() ? `\n出貨單：${sh.receiver}（${sh.mode}${sh.mode === '其他' && sh.modeNote ? '：' + sh.modeNote : ''}）${sh.carrier ? '・' + sh.carrier + ' ' + sh.tracking : ''}` : '';
-    if (!await confirmBox(`確認${ttl}？`, head + (f.partner && !asMove() && !sh.on ? '\n對象：' + f.partner : '') + shTxt + '\n\n' + desc, `確認${ttl}`)) return;
+    if (!await confirmBox(`確認${ttl}？`, head + (f.partner && !asMove() && !sh.on ? '\n對象：' + f.partner : '') + shTxt + remainTxt(remain, d.products) + '\n\n' + desc, `確認${ttl}`)) return;
     busy = true; draw();
     const op = asMove() ? { type: 'move', locationId: f.loc, toLocationId: f.cons, cond: f.cond, note: ['寄賣', f.note].filter(Boolean).join('：') }
       : { type, locationId: f.loc, toLocationId: f.to, source: f.src, dest: f.dest, partner: f.partner, note: f.note, cond: isKitOp ? '' : f.cond, toCond: f.toCond };
     op.lines = ls.map(x => ({ productId: x.p.id, qty: Number(x.v) }));
     if (sh.on && canShip()) op.ship = shipPayload(sh);
+    if (remain) op.remain = remain;
     try {
       const r = await api('apiStockOp', M.sid, op);
       M.data.stock = r.stock; M.data.stockX = r.stockX; M.myOps = null;
@@ -5632,6 +5800,60 @@ function ltypesDialog() {
 }
 /** 庫存異動紀錄收合狀態（預設收起；記在這台電腦） */
 function slOpen() { if (A.slOpen === undefined) { try { A.slOpen = localStorage.getItem('ish_slopen') === '1'; } catch (e) { A.slOpen = false; } } return A.slOpen; }
+/* ---- 單一倉儲的出入紀錄與合計（點倉儲水位的倉儲卡片） ---- */
+document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('.lcard[data-lc]'); if (c && $('#am') && $('#am').contains(c)) locDetail(c.dataset.lc, c.dataset.lk); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.lcard[data-lc]')) { e.preventDefault(); locDetail(e.target.dataset.lc, e.target.dataset.lk); } });
+const LD_TY = { in: ['入庫', 'ok'], tin: ['調入', 'ok'], tout: ['調出', ''], sale: ['售出', 'ac'], out: ['其他出庫', ''], adj: ['盤點調整', 'amb'], conv: ['品況轉換', ''] };
+function locDetail(lid, kind) {
+  const d = A.d, st = d.settings, L = d.locations.find(l => l.id === lid) || { name: '?' };
+  const S = { days: 30, kind: kind === 'm' ? 'm' : 'p', ty: '', nm: '', item: '', r: null };
+  const m = modal({ title: `${L.name}・出入紀錄`, wide: true, body: '<div id="ldx"><p class="muted" style="padding:30px 0">整理中…</p></div>', foot: `<span class="lab" id="ldc" style="text-transform:none"></span><span class="sp"></span><button class="btn line" id="ldx2">導出 Excel</button><button class="btn pri" data-close>關閉</button>` });
+  m.querySelector('.dlg').classList.add('ldlg');
+  const load = async () => { $('#ldx', m).style.opacity = .5; try { S.r = await api('apiLocationLog', { locationId: lid, days: S.days, kind: S.kind }); } catch (e) { $('#ldx', m).innerHTML = `<p class="fempty">${esc(e.message)}</p>`; return; } $('#ldx', m).style.opacity = 1; draw(); };
+  const draw = () => {
+    const r = S.r, T = r.totals, isM = S.kind === 'm', cs = condsK(st, isM);
+    const items = (isM ? (d.supplies || []).filter(x => !isVKit(x)) : d.products);
+    const P = id => items.find(x => x.id === id) || { name: '?' };
+    const units = [...new Set(items.map(p => unitOf(st, p)))], u = units.length === 1 ? units[0] : isM ? '個' : '件';
+    const good = items.reduce((a, p) => a + ((d.stock[p.id] || {})[lid] || 0), 0);
+    const xs = cs.filter(c => c.id).map(c => [c, items.reduce((a, p) => a + xQty(d.stockX, p.id, lid, c.id), 0)]).filter(x => x[1]);
+    const tile = (k, lab, v, sg, sub) => `<button type="button" class="ldt ${S.ty === k && !S.nm ? 'on' : ''}" data-ty="${k}"><span class="lab">${lab}</span><b class="n ${sg > 0 ? 'pos' : sg < 0 ? 'neg' : ''}">${sg > 0 ? '+' : sg < 0 ? '−' : ''}${fmtN(v)}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
+    const grp = sg => r.groups.filter(g => g.type !== 'conv' && (sg > 0 ? ['in', 'tin'].includes(g.type) || (g.type === 'adj' && false) : ['tout', 'sale', 'out'].includes(g.type)));
+    const glist = list => list.map(g => `<div class="linkrow ldg ${S.ty === g.type && S.nm === g.name ? 'on' : ''}" data-gt="${g.type}" data-gn="${esc(g.name)}"><span class="tag ${LD_TY[g.type][1]}">${LD_TY[g.type][0]}</span><span style="flex:1">${esc(g.name)}</span><span class="n">${fmtN(g.qty)} ${esc(u)}</span><span class="lab n" style="width:56px;text-align:right">${g.n} 筆</span></div>`).join('') || '<p class="lab" style="padding:8px 0">沒有</p>';
+    const adjG = r.groups.filter(g => g.type === 'adj');
+    let recs = r.recs.filter(x => (!S.ty || x.type === S.ty) && (!S.nm || x.name === S.nm) && (!S.item || x.productId === S.item));
+    const rows = r.items.map(it => ({ it, p: P(it.productId), cur: (d.stock[it.productId] || {})[lid] || 0 })).sort((a, b) => (b.it.plus + b.it.minus) - (a.it.plus + a.it.minus));
+    $('#ldc', m).textContent = `${r.days ? '最近 ' + r.days + ' 天' : '全部期間'}共 ${fmtN(r.count)} 筆${r.count > r.recs.length ? `（列出最近 ${r.recs.length} 筆）` : ''}`;
+    $('#ldx', m).innerHTML = `<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <div class="seg" id="ldd">${[[7, '7 天'], [30, '30 天'], [90, '90 天'], [0, '全部']].map(([v, t]) => `<button type="button" data-v="${v}" class="${S.days === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+        ${(d.supplies || []).length ? `<div class="seg" id="ldk"><button type="button" data-v="p" class="${!isM ? 'on' : ''}">商品</button><button type="button" data-v="m" class="${isM ? 'on' : ''}">物料</button></div>` : ''}
+        <span class="sp" style="flex:1"></span><span class="lab" style="text-transform:none">${esc(ltname(L))}${L.note ? '・' + esc(L.note) : ''}</span></div>
+      <div class="ldnow"><div><span class="lab">目前庫存</span><b class="n">${fmtN(good)}</b><small>${esc(u)}${isM ? '' : ' 良品'}</small></div>${xs.map(([c, q]) => ctagHTML(st, c.id, c.name, q, '', isM)).join('')}
+        <div class="ldnet"><span class="lab">期間淨變動</span><b class="n ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}">${r.net > 0 ? '+' : r.net < 0 ? '−' : ''}${fmtN(Math.abs(r.net))}</b></div></div>
+      <div class="ldtiles">${tile('in', '入庫', T.in, 1)}${tile('tin', '調入', T.tin, 1)}${tile('tout', '調出', T.tout, -1)}${tile('sale', '售出', T.sale, -1)}${tile('out', '其他出庫', T.out, -1, '贈品、耗損、樣品…')}${tile('adj', '盤點調整', T.adjIn - T.adjOut, T.adjIn - T.adjOut > 0 ? 1 : T.adjIn - T.adjOut < 0 ? -1 : 0, `+${fmtN(T.adjIn)} ／ −${fmtN(T.adjOut)}`)}</div>
+      <div class="cols" style="margin-top:20px"><div><div class="lab" style="margin-bottom:4px">進來 +${fmtN(T.in + T.tin)}</div>${glist(grp(1))}</div><div><div class="lab" style="margin-bottom:4px">出去 −${fmtN(T.tout + T.sale + T.out)}</div>${glist(grp(-1))}${adjG.length ? `<div class="lab" style="margin:14px 0 4px">盤點調整</div>${glist(adjG)}` : ''}</div></div>
+      ${rows.length ? `<div class="lab" style="margin:22px 0 6px">依品項</div><div class="scroll"><table class="t ldi"><thead><tr><th>${isM ? '物料' : '品項'}</th><th class="r">進</th><th class="r">出</th><th class="r">淨</th><th class="r">目前</th></tr></thead><tbody>
+        ${rows.map(x => `<tr class="${S.item === x.it.productId ? 'on' : ''}" data-it="${esc(x.it.productId)}" style="cursor:pointer"><td>${esc(pname(x.p))}</td><td class="r n pos">+${fmtN(x.it.plus)}</td><td class="r n neg">−${fmtN(x.it.minus)}</td><td class="r n">${x.it.plus - x.it.minus > 0 ? '+' : ''}${fmtN(x.it.plus - x.it.minus)}</td><td class="r n">${fmtN(x.cur)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="row" style="margin:22px 0 6px;gap:10px;flex-wrap:wrap"><span class="lab">紀錄</span>${S.ty || S.nm || S.item ? `<span class="tag">${esc([S.ty ? LD_TY[S.ty][0] : '', S.nm, S.item ? pname(P(S.item)) : ''].filter(Boolean).join('・'))}</span><button type="button" class="btn sm ghost" id="ldclr">清除篩選</button>` : ''}<span class="sp" style="flex:1"></span><span class="lab n">${fmtN(recs.length)} 筆</span></div>
+      <div class="scroll" style="max-height:420px;overflow:auto"><table class="t ldr"><thead><tr><th>時間</th><th>類別</th><th>${isM ? '物料' : '品項'}</th><th class="r">變動</th><th class="r">結存</th><th>內容</th><th>人員</th></tr></thead><tbody>
+        ${recs.map(x => `<tr><td class="n faint" style="white-space:nowrap">${fmtDT(x.time)}</td><td style="white-space:nowrap"><span class="tag ${LD_TY[x.type][1]}">${LD_TY[x.type][0]}</span></td><td>${esc(x.productName)}</td><td class="r n ${x.delta > 0 ? 'pos' : 'neg'}">${x.delta > 0 ? '+' : ''}${fmtN(x.delta)}</td><td class="r n faint">${fmtN(x.balance)}</td><td class="faint" style="font-size:13px">${esc(x.reason)}</td><td class="faint" style="font-size:13px;white-space:nowrap">${esc(x.staffName)}</td></tr>`).join('') || '<tr><td colspan="7" class="faint" style="text-align:center;padding:30px">這段期間沒有紀錄</td></tr>'}</tbody></table></div>`;
+    $$('#ldd button', m).forEach(b => b.onclick = () => { S.days = +b.dataset.v; load(); });
+    $$('#ldk button', m).forEach(b => b.onclick = () => { S.kind = b.dataset.v; S.ty = S.nm = S.item = ''; load(); });
+    $$('[data-ty]', m).forEach(b => b.onclick = () => { S.ty = S.ty === b.dataset.ty && !S.nm ? '' : b.dataset.ty; S.nm = ''; draw(); });
+    $$('[data-gt]', m).forEach(b => b.onclick = () => { const on = S.ty === b.dataset.gt && S.nm === b.dataset.gn; S.ty = on ? '' : b.dataset.gt; S.nm = on ? '' : b.dataset.gn; draw(); });
+    $$('[data-it]', m).forEach(b => b.onclick = () => { S.item = S.item === b.dataset.it ? '' : b.dataset.it; draw(); });
+    const cl = $('#ldclr', m); if (cl) cl.onclick = () => { S.ty = S.nm = S.item = ''; draw(); };
+  };
+  $('#ldx2', m).onclick = () => {
+    const r = S.r; if (!r) return;
+    const recs = r.recs.filter(x => (!S.ty || x.type === S.ty) && (!S.nm || x.name === S.nm) && (!S.item || x.productId === S.item));
+    const sum = [['倉儲', L.name], ['期間', r.days ? '最近 ' + r.days + ' 天' : '全部'], ['入庫', r.totals.in], ['調入', r.totals.tin], ['調出', r.totals.tout], ['售出', r.totals.sale], ['其他出庫', r.totals.out], ['盤點調整（加）', r.totals.adjIn], ['盤點調整（減）', r.totals.adjOut], ['淨變動', r.net]];
+    const rows = [['時間', '類別', '對象／原因', '品項', '變動', '結存', '內容', '人員', '單號']].concat(recs.map(x => [fmtDT(x.time), LD_TY[x.type][0], x.name, x.productName, x.delta, x.balance, x.reason, x.staffName, x.docId]));
+    const H = a => a.map(v => ({ v, s: 'h' }));
+    downloadXlsx_([{ name: '合計', rows: sum }, { name: '出入紀錄', freeze: 1, rows: [H(rows[0]), ...rows.slice(1)] }], `${L.name}_出入紀錄_${dKey(Date.now())}.xlsx`);
+  };
+  load();
+}
 function locationEditor(l) {
   const isNew = !l; l = l || { name: '', note: '', type: 'warehouse', active: true };
   let type = l.type || 'warehouse', active = l.active !== false;
@@ -5678,6 +5900,7 @@ function vShip() {
         <td>${x.carrier || x.tracking ? esc([x.carrier, x.tracking].filter(Boolean).join(' ')) : '<span class="tag amb">未填單號</span>'}</td>
         <td class="r" style="white-space:nowrap"><button class="btn sm line" data-shv="${esc(x.docId)}">查看</button> <button class="btn sm ghost" data-she="${esc(x.docId)}">編輯</button></td></tr>`).join('') || `<tr><td colspan="8" class="faint" style="text-align:center;padding:40px">${all.length ? '沒有符合的出貨單' : '還沒有出貨單。手機或後台出庫時打開「產生出貨單」就會建立。'}</td></tr>`}
       </tbody></table></div></div>
+    ${recvStatsHTML(all, d)}
     <div class="box"><h3>出貨單設定<span class="sp"></span></h3>
       <div class="cols"><div><label class="field"><span>出貨方</span><input class="inp" id="ss1" value="${esc(S.sender)}"></label>
         <label class="field"><span>數量單位（品項單位不一致時用）</span><input class="inp" id="ss2" value="${esc(S.unit)}" style="max-width:140px"></label>
@@ -5766,6 +5989,8 @@ function newShipment() {
     const toCons = f.dest === '寄賣' && f.cons;
     const op = toCons ? { type: 'move', locationId: f.loc, toLocationId: f.cons, note: ['寄賣', f.note].filter(Boolean).join('：') } : { type: 'out', locationId: f.loc, dest: f.dest, note: f.note };
     op.lines = lines; op.ship = shipPayload(sh);
+    { const plan = remainPlan({ toLoc: toCons ? d.locations.find(l => l.id === f.cons) : null, ship: Object.assign({ on: true }, sh), products: d.products, stock: d.stock, est: recvEst(A.full.shipments) });
+      if (plan) { const rm = await remainAsk(plan); if (rm === false) return; if (rm) op.remain = rm; } }
     try {
       let r; await act(async () => { r = await api('apiAdminStockOp', op); return r; }, '已出庫並產生出貨單');
       m.close();
@@ -6073,6 +6298,8 @@ function flowMoveDialog(from, to, item, isM) {
     if (over.length && !await confirmBox('超過庫存', `${over.map(x => pname(all.find(p => p.id === x.productId))).join('、')} 超過「${L(from).name}」目前的${condNm(st, cond, isM)}數量，調撥後會變成負數。`, '仍要調撥')) return;
     const op = { type: 'move', locationId: from, toLocationId: to, cond, note: $('#fnote', m).value.trim(), lines };
     if (sh.on) op.ship = shipPayload(sh);
+    if (!isM) { const plan = remainPlan({ toLoc: L(to), ship: sh.on ? sh : null, products: d.products, stock: d.stock, est: recvEst(A.full.shipments) });
+      if (plan) { const rm = await remainAsk(plan); if (rm === false) return; if (rm) op.remain = rm; } }
     try { let r; await act(async () => { r = await api('apiAdminStockOp', op); return r; }, `已調撥到「${L(to).name}」` + ''); m.close();
       if (r && r.shipNo) { const x = (A.full.shipments || []).find(y => y.docId === r.docId); if (x) shipView(x, A.d.settings, shipEditor); } } catch (e) {}
   };
@@ -6168,7 +6395,7 @@ function locCardsHTML(d, kind) {
     const ss = items.map(p => lvlState((d.stock[p.id] || {})[l.id] || 0, levelFor(st, p, l.id)));
     const val = items.reduce((a, p) => a + Math.max(0, (d.stock[p.id] || {})[l.id] || 0) * (Number(p.cost) || 0), 0);
     const seg = ['ok', 'low', 'out', 'over'].map(k => [k, ss.filter(x => x === k).length]).filter(x => x[1]);
-    return `<div class="lcard ${l.active === false ? 'off' : ''}"><div class="row" style="gap:8px"><b>${esc(l.name)}</b><span class="tag">${esc(ltname(l) || '倉儲')}</span>${l.active === false ? '<span class="tag red">停用</span>' : ''}</div>
+    return `<div class="lcard ${l.active === false ? 'off' : ''}" data-lc="${esc(l.id)}" data-lk="${kind}" role="button" tabindex="0" title="看「${esc(l.name)}」的出入紀錄"><div class="row" style="gap:8px"><b>${esc(l.name)}</b><span class="tag">${esc(ltname(l) || '倉儲')}</span>${l.active === false ? '<span class="tag red">停用</span>' : ''}<span class="lcgo">紀錄 →</span></div>
       <div class="big n">${fmtN(good)}<small> ${esc(uAll)}${kind === 'm' ? '' : '良品'}</small></div>
       <div style="min-height:26px">${xs.map(x => ctagHTML(st, x[2], x[0], x[1], '', kind === 'm')).join('') || (cs.length < 2 ? '' : '<span class="lab" style="display:inline-block;margin-top:8px">只有良品</span>')}</div>
       <div class="stk">${seg.map(([k, n]) => `<i class="${k}" style="flex:${n}"></i>`).join('') || '<i style="flex:1;background:var(--line)"></i>'}</div>
@@ -6228,22 +6455,36 @@ async function addCondFlow(isM) {
 }
 /** 各倉儲 × 品項的安全庫存與目標水位 */
 function levelsDialog(kind) {
-  const d = A.d, st = d.settings, locs = d.locations.filter(l => l.active !== false), items = stItems(d, kind);
+  const d = A.d, st = d.settings, locs = d.locations.filter(l => l.active !== false), items = stItems(d, kind).filter(p => p.active), isM = kind === 'm';
   const lv = JSON.parse(JSON.stringify(st.levels || {}));
-  const m = modal({ title: '安全庫存與目標水位', wide: true,
-    body: `<p class="note" style="margin-top:0">每個倉儲可以設不同的數字。低於或等於「安全」會標成偏低；高於「目標」會標成過量。留空＝用品項本身的安全庫存、不設目標。</p>
-      <div class="scroll"><table class="t" style="min-width:${220 + locs.length * 170}px"><thead><tr><th>品項</th>${locs.map(l => `<th>${esc(l.name)}<br><span class="lab" style="font-size:10px">安全 ／ 目標</span></th>`).join('')}</tr></thead><tbody>
-      ${items.filter(p => p.active).map(p => `<tr><td>${esc(pname(p))}<br><span class="lab" style="text-transform:none">${kind === 'm' ? '物料' : '品項'}安全庫存 ${fmtN(p.safety === '' ? Number(st.lowStock) || 0 : p.safety)} ${esc(unitOf(st, p))}</span></td>${locs.map(l => { const v = (lv[l.id] || {})[p.id] || ['', ''];
-        return `<td><div class="row" style="gap:6px"><input class="inp n" type="number" min="0" style="width:70px;min-height:36px" data-lv="${esc(l.id)}|${esc(p.id)}|0" value="${v[0] || ''}" placeholder="安全"><input class="inp n" type="number" min="0" style="width:70px;min-height:36px" data-lv="${esc(l.id)}|${esc(p.id)}|1" value="${v[1] || ''}" placeholder="目標"></div></td>`; }).join('')}</tr>`).join('')}
-      </tbody></table></div>`,
-    foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
+  if (!locs.length) return toast('還沒有倉儲', 'err');
+  let cur = locs.some(l => l.id === A.lvLoc) ? A.lvLoc : locs[0].id;
+  const nSet = lid => items.filter(p => { const v = (lv[lid] || {})[p.id]; return v && (v[0] || v[1]); }).length;
+  const m = modal({ title: '安全庫存與目標水位', wide: true, body: '<div id="lvb"></div>',
+    foot: `<button class="btn ghost" id="lvcp">套用到所有倉儲</button><span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
+  const draw = () => {
+    $('#lvb', m).innerHTML = `<p class="note" style="margin-top:0">先選倉儲，再設定每個${isM ? '物料' : '品項'}。良品數量低於或等於「安全」會標成偏低；高於「目標」會標成過量。留空＝用${isM ? '物料' : '品項'}本身的安全庫存、不設目標。</p>
+      <div class="chips" id="lvl">${locs.map(l => `<button type="button" class="chip ${l.id === cur ? 'on' : ''}" data-l="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">${nSet(l.id) ? '已設 ' + nSet(l.id) + ' 項' : ltname(l)}</span></button>`).join('')}</div>
+      <div class="lvlist"><div class="lvrow lvh lab"><span>${isM ? '物料' : '品項'}</span><span class="r">目前</span><span>安全</span><span>目標</span></div>
+      ${items.map(p => { const v = (lv[cur] || {})[p.id] || ['', ''], q = (d.stock[p.id] || {})[cur] || 0, u = unitOf(st, p), s0 = p.safety === '' ? Number(st.lowStock) || 0 : p.safety;
+        return `<div class="lvrow"><span>${esc(pname(p))}<small>${isM ? '物料' : '品項'}本身的安全庫存 ${fmtN(s0)} ${esc(u)}</small></span><span class="r n">${fmtN(q)} <small>${esc(u)}</small></span>
+          <input class="inp n" type="number" min="0" inputmode="numeric" data-lv="${esc(p.id)}|0" value="${v[0] || ''}" placeholder="${fmtN(s0)}">
+          <input class="inp n" type="number" min="0" inputmode="numeric" data-lv="${esc(p.id)}|1" value="${v[1] || ''}" placeholder="—"></div>`; }).join('') || `<p class="muted">沒有${isM ? '物料' : '品項'}</p>`}</div>`;
+    $$('#lvl [data-l]', m).forEach(b => b.onclick = () => { cur = b.dataset.l; A.lvLoc = cur; draw(); });
+    $$('[data-lv]', m).forEach(i => i.oninput = () => { const [pid, k] = i.dataset.lv.split('|'), x = ((lv[cur] = lv[cur] || {})[pid] = (lv[cur] || {})[pid] || [0, 0]); x[+k] = Math.max(0, Math.round(Number(i.value) || 0)); if (!x[0] && !x[1]) delete lv[cur][pid];
+      const chip = $(`#lvl [data-l="${CSS.escape(cur)}"] .faint`, m); if (chip) chip.textContent = nSet(cur) ? '已設 ' + nSet(cur) + ' 項' : ltname(locs.find(l => l.id === cur)); });
+  };
+  draw();
+  $('#lvcp', m).onclick = async () => {
+    const L = locs.find(l => l.id === cur);
+    if (!await confirmBox('套用到所有倉儲？', `把「${L.name}」現在的安全庫存與目標，複製到其他 ${locs.length - 1} 個倉儲（會蓋掉它們原本的設定），儲存後才會生效。`, '套用')) return;
+    locs.forEach(l => { if (l.id === cur) return; lv[l.id] = Object.assign({}, lv[l.id] || {}); items.forEach(p => { const v = (lv[cur] || {})[p.id]; if (v) lv[l.id][p.id] = v.slice(); else delete lv[l.id][p.id]; }); });
+    draw(); toast('已套用，記得按「儲存」');
+  };
   $('#ok', m).onclick = async () => {
     const out = {};
-    $$('[data-lv]', m).forEach(i => { const [l, p, k] = i.dataset.lv.split('|'), v = Math.max(0, Math.round(Number(i.value) || 0)); const x = ((out[l] = out[l] || {})[p] = out[l][p] || [0, 0]); x[+k] = v; });
-    for (const [l, ps] of Object.entries(out)) for (const [p, v] of Object.entries(ps)) if (!v[0] && !v[1]) delete ps[p];
-    for (const [l, v] of Object.entries(lv)) if (!locs.some(x => x.id === l)) out[l] = v; // 停用倉儲的設定保留
-    for (const [l, v] of Object.entries(lv)) for (const [p, x] of Object.entries(v)) if (!items.some(y => y.id === p && y.active)) (out[l] = out[l] || {})[p] = x;
-    if (mismatch(out)) return toast('有「目標」小於「安全」的設定，請再確認', 'err');
+    Object.entries(lv).forEach(([l, ps]) => Object.entries(ps || {}).forEach(([p, v]) => { if (v && (v[0] || v[1])) (out[l] = out[l] || {})[p] = [v[0] || 0, v[1] || 0]; }));
+    if (mismatch(out)) { const bad = Object.entries(out).find(([, ps]) => Object.values(ps).some(v => v[0] && v[1] && v[1] < v[0])); if (bad) { cur = bad[0]; draw(); } return toast('有「目標」小於「安全」的設定，請再確認', 'err'); }
     try { await act(() => api('apiSaveSettings', { levels: out }), '已儲存'); m.close(); } catch (e) {}
   };
   const mismatch = o => Object.values(o).some(ps => Object.values(ps).some(v => v[0] && v[1] && v[1] < v[0]));
