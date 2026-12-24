@@ -38,7 +38,7 @@ const SHEETS = {
   supplies: { name: '物料', cols: ['id','name','spec','unit','category','safety','cost','active','note','sort','createdAt','kit','parts'],
                heads: ['ID','名稱','規格','單位','分類','安全庫存','成本','啟用','備註','排序','建立時間','組合方式','組合內容'] },
   images:    { name: '圖片', cols: ['key','dataUrl'], heads: ['項目','圖片資料（自動產生，請勿編輯）'] },
-  locations: { name: '倉儲位置', cols: ['id','name','note','sort','type','active'], heads: ['ID','名稱','說明','排序','類型','啟用'] },
+  locations: { name: '倉儲位置', cols: ['id','name','note','sort','type','active','tier','tord'], heads: ['ID','名稱','說明','排序','類型','啟用','流向圖層級','層級內順序'] },
   events:    { name: '活動', cols: ['id','name','note','start','end','locationId','target','status','sort','createdAt','endedAt'],
                heads: ['ID','名稱','說明','開始日期','結束日期','現場倉儲ID','總目標','狀態','排序','建立時間','結束時間'] },
   stock:     { name: '庫存', cols: ['productId','locationId','qty','updatedAt','cond'], heads: ['品項ID','位置ID','數量','更新時間','品況'] },
@@ -115,6 +115,7 @@ const DEFAULTS = {
     { cat: '其他', name: '其他' },
   ],
   conds: [{ id: '', name: '良品' }, { id: 'nobox', name: '無包裝' }, { id: 'damaged', name: '破損／瑕疵' }],
+  flowTiers: [],
   ship: { sender: '-ish（生青概念股份有限公司）', unit: '隻', auto: ['銷售'], terms: ['請於收到商品後 5 個工作天內，直接回覆出貨通知信確認數量與外觀。', '如有短少或損壞，請在回信中寫明品項、數量並附上照片，我們會盡快處理。', '收到商品後 5 個工作天內未回覆，將視為已收到上列商品，數量與外觀無誤。', '黃銅會隨時間自然氧化變色，屬材質特性，不視為瑕疵。', '本單為商品點交依據，結算依雙方合作約定與每月核對結果辦理。'] },
   mconds: [{ id: '', name: '良品' }, { id: 'mdamaged', name: '破損' }, { id: 'mdamp', name: '受潮／髒污' }],
   levels: {},
@@ -618,6 +619,7 @@ function apiSaveSettings(s) {
     });
     return out.slice(0, 10);
   };
+  if (s.flowTiers !== undefined) cur.flowTiers = (Array.isArray(s.flowTiers) ? s.flowTiers : []).slice(0, 10).map(function (v) { return String(v || '').trim().slice(0, 14); });
   if (s.ship !== undefined) {
     const x = s.ship || {};
     cur.ship = { sender: String(x.sender || '').trim().slice(0, 60) || DEFAULTS.ship.sender, unit: String(x.unit || '').trim().slice(0, 4) || '件',
@@ -793,9 +795,24 @@ function apiSaveLocation(l) {
   else if (isNew) row.type = 'warehouse';
   if (l.active !== undefined) row.active = l.active !== false;
   else if (isNew) row.active = true;
+  if (l.tier !== undefined) { row.tier = l.tier === '' || l.tier === null ? '' : Math.max(1, Math.min(10, Math.round(Number(l.tier) || 1))); if (row.tier === '') row.tord = ''; }
   if (list.some(function (x) { return String(x.name) === row.name && String(x.id) !== String(row.id); })) throw new Error('已經有同名的倉儲');
   if (isNew) append_('locations', [row]); else update_('locations', row);
   return String(row.id);
+}
+/** 流向圖：儲存每個倉儲的層級與順序（list: [{id, tier, tord}]，tier 空白＝依類型自動） */
+function apiSaveFlowLayout(list, names) {
+  admin_();
+  const byId = indexBy_(read_('locations'), 'id'), rows = [];
+  (Array.isArray(list) ? list : []).forEach(function (x) {
+    const r = byId[x && x.id]; if (!r) return;
+    r.tier = x.tier === '' || x.tier === null || x.tier === undefined ? '' : Math.max(1, Math.min(10, Math.round(Number(x.tier) || 1)));
+    r.tord = r.tier === '' ? '' : Math.max(0, Math.round(Number(x.tord) || 0));
+    rows.push(r);
+  });
+  rows.forEach(function (r) { update_('locations', r); });
+  if (names !== undefined) apiSaveSettings({ flowTiers: names });
+  return locationsOut_();
 }
 function apiDeleteLocation(id) {
   admin_();
@@ -1081,7 +1098,8 @@ function apiDeleteSupply(id) {
 }
 function locationsOut_() {
   return read_('locations').map(function (l) { return { id: String(l.id), name: String(l.name), note: String(l.note || ''), sort: num_(l.sort),
-    type: LOC_TYPES_.indexOf(String(l.type)) >= 0 ? String(l.type) : 'warehouse', active: l.active === '' || l.active === undefined ? true : isTrue_(l.active) }; }).sort(bySort_);
+    type: LOC_TYPES_.indexOf(String(l.type)) >= 0 ? String(l.type) : 'warehouse', active: l.active === '' || l.active === undefined ? true : isTrue_(l.active),
+    tier: blank_(l.tier) ? '' : Math.max(1, Math.min(10, Math.round(num_(l.tier)))), tord: blank_(l.tord) ? '' : num_(l.tord) }; }).sort(bySort_);
 }
 function sessionsOut_() {
   return read_('sessions').map(function (s) { return { id: String(s.id), date: dstr_(s.date), name: String(s.name), target: num_(s.target), note: String(s.note || ''), sort: num_(s.sort), start: tstr_(s.start) || '00:00', end: tstr_(s.end) || '23:59', eventId: String(s.eventId || '') }; })
@@ -1835,7 +1853,7 @@ function apiFlows(opt) {
     if (l.ref && l.ref !== '日常') { add(L, N('D:展覽販售', '展覽販售', 'out', '銷售'), l, -d); return; } // 訂單：退回會抵銷
   });
   Object.keys(edges).forEach(function (k) { const e = edges[k]; if (e.qty <= 0) { delete edges[k]; return; } delete e.docs; e.recs.sort(function (a, b) { return b.time - a.time; }); e.recs = e.recs.slice(0, 120); });
-  locationsOut_().forEach(function (l) { if (l.active !== false || used['L:' + l.id]) nodes['L:' + l.id] = { id: 'L:' + l.id, name: l.name, side: 'loc', type: l.type, locId: l.id, active: l.active !== false }; });
+  locationsOut_().forEach(function (l) { if (l.active !== false || used['L:' + l.id]) nodes['L:' + l.id] = { id: 'L:' + l.id, name: l.name, side: 'loc', type: l.type, locId: l.id, active: l.active !== false, tier: l.tier, tord: l.tord }; });
   Object.keys(nodes).forEach(function (k) { if (nodes[k].side !== 'loc' && !Object.keys(edges).some(function (e) { return edges[e].from === k || edges[e].to === k; })) delete nodes[k]; });
   return { nodes: Object.keys(nodes).map(function (k) { return nodes[k]; }), edges: Object.keys(edges).map(function (k) { return edges[k]; }), days: days, kind: isMat ? 'm' : 'p' };
 }
@@ -2824,6 +2842,14 @@ body.phone.dark .logo-w[data-d]>img, .phonebox .scr.dark .logo-w[data-d]>img, bo
 .fsvg path.ln.hov{stroke:var(--ac)!important;opacity:1!important}
 .fl.hov{color:var(--ac);opacity:1!important}
 .fev{font-size:12px;margin-bottom:6px}
+.fedit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--ac);background:var(--soft);padding:10px 14px;margin-bottom:12px;font-size:13px}
+.fedit b{font-weight:500;color:var(--ac)}.fedit .sp{flex:1}
+.fcan.editing .floc{cursor:move}
+.fcan.editing .fsvg,.fcan.editing .fl{opacity:.25}
+.fcan>.fct[data-tier]{cursor:pointer;color:var(--ink);border-bottom:1px dashed var(--ink3)}
+.fzone{position:absolute;z-index:1;border:1px dashed var(--line2);background:transparent;display:flex;align-items:center;justify-content:center;text-align:center;font:12px var(--mono);color:var(--ink3)}
+.fzone.on{border-color:var(--ac);background:rgba(231,65,24,.04)}
+.fins{position:absolute;z-index:5;display:none;width:var(--cw,214px);height:3px;background:var(--ac);transform:translateY(-1px)}
 .floc .fio{display:flex;flex-wrap:wrap;gap:2px 12px}
 .floc .fx2{color:var(--ink3)}
 .fcol{display:flex;flex-direction:column;gap:22px;position:relative;z-index:2;padding-top:26px}
@@ -5433,11 +5459,12 @@ function locationEditor(l) {
     body: `<label class="field"><span>名稱</span><input class="inp" id="n" value="${esc(l.name)}" placeholder="例：竝凱、沿岸、川兀、某某選物店"></label>
       <div class="lbl lab" style="margin-bottom:8px">類型</div><div class="seg" id="lt" style="flex-wrap:wrap;margin-bottom:16px">${Object.entries(LOC_TYPE).map(([k, t]) => `<button type="button" data-v="${k}" class="${type === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <label class="field"><span>說明</span><input class="inp" id="o" value="${esc(l.note)}" placeholder="例：彰化生產、販售倉儲、展覽倉儲"></label>
+      <label class="field"><span>流向圖層級（上游在左、下游在右）</span><select class="inp" id="ltier"><option value="">自動（依類型：生產 1、倉儲 2、活動現場・寄賣點 3）</option>${Array.from({ length: Math.min(10, Math.max(3, ...A.d.locations.map(x => Number(x.tier) || 0)) + 1) }, (_, k) => k + 1).map(t => `<option value="${t}" ${String(l.tier || '') === String(t) ? 'selected' : ''}>第 ${t} 層${(A.d.settings.flowTiers || [])[t - 1] ? '：' + esc(A.d.settings.flowTiers[t - 1]) : ''}</option>`).join('')}</select></label>
       <div class="togrow" style="border-top:1px solid var(--line)"><div>啟用<small>停用後手機不會出現這個倉儲，庫存與紀錄仍保留</small></div><button class="sw ${active ? 'on' : ''}" id="la" type="button"></button></div>`,
     foot: `${isNew ? '' : '<button class="btn danger" id="del">刪除</button>'}<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
   $$('#lt button', m).forEach(b => b.onclick = () => { type = b.dataset.v; $$('#lt button', m).forEach(x => x.classList.toggle('on', x === b)); });
   const sw = $('#la', m); sw.onclick = () => { active = !active; sw.classList.toggle('on', active); };
-  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveLocation', { id: l.id, name: $('#n', m).value, note: $('#o', m).value, type, active }), '已儲存'); m.close(); } catch (e) {} };
+  $('#ok', m).onclick = async () => { try { await act(() => api('apiSaveLocation', { id: l.id, name: $('#n', m).value, note: $('#o', m).value, type, active, tier: $('#ltier', m).value }), '已儲存'); m.close(); } catch (e) {} };
   const del = $('#del', m);
   if (del) del.onclick = async () => { if (await confirmBox('刪除位置？', `「${l.name}」需要先清空庫存才能刪除。`, '刪除', true)) { try { await act(() => api('apiDeleteLocation', l.id), '已刪除'); m.close(); } catch (e) {} } };
 }
@@ -5565,7 +5592,7 @@ function flowBoxHTML(opt) {
   const F = flowState(), d = A.d, kind = opt && opt.kind ? opt.kind : F.kind, items = (kind === 'm' ? (d.supplies || []).filter(x => !isVKit(x)) : d.products);
   if (F.item && !items.some(x => x.id === F.item)) F.item = '';
   if (F.lastKind !== kind) { F.lastKind = kind; F.sel = ''; F.open = {}; F.item = ''; }
-  return `<div class="box" id="flowbox"><h3>${kind === 'm' ? '物料流向' : '商品流向'}<span class="lab" style="font-size:12px">各倉儲、活動現場、寄賣點之間</span><span class="sp"></span><span class="fhint">點卡片看明細 · 點線看紀錄 · 拖移倉儲或品項到另一個倉儲就能調撥</span></h3>
+  return `<div class="box" id="flowbox"><h3>${kind === 'm' ? '物料流向' : '商品流向'}<span class="lab" style="font-size:12px">各倉儲、活動現場、寄賣點之間</span><span class="sp"></span><span class="fhint">點卡片看明細 · 點線看紀錄 · 拖移倉儲或品項到另一個倉儲就能調撥</span><button class="btn sm line" id="fedit" type="button">${F.edit ? '調整中…' : '調整層級'}</button></h3>
     <div class="fctl">${opt && opt.kind ? '' : `<div class="seg" id="fkind"><button data-v="p" class="${kind === 'p' ? 'on' : ''}">商品</button><button data-v="m" class="${kind === 'm' ? 'on' : ''}">物料</button></div>`}
       <div class="seg" id="fdays">${[[7, '7 天'], [30, '30 天'], [90, '90 天'], [0, '全部']].map(([v, t]) => `<button data-v="${v}" class="${F.days === v ? 'on' : ''}">${t}</button>`).join('')}</div>
       <select class="inp" id="fitem"><option value="">全部${kind === 'm' ? '物料' : '商品'}</option>${items.map(x => `<option value="${esc(x.id)}" ${F.item === x.id ? 'selected' : ''}>${esc(pname(x))}</option>`).join('')}</select></div>
@@ -5577,9 +5604,10 @@ async function mountFlow(opt) {
   $$('#fkind button', box).forEach(b => b.onclick = () => { F.kind = b.dataset.v; F.item = ''; F.sel = ''; rerender(); });
   $$('#fdays button', box).forEach(b => b.onclick = () => { F.days = +b.dataset.v; F.sel = ''; rerender(); });
   $('#fitem', box).onchange = e => { F.item = e.target.value; F.sel = ''; rerender(); };
+  $('#fedit', box).onclick = () => { if (F.edit) return; F.edit = true; F.lay = {}; F.names = [...(A.d.settings.flowTiers || [])]; F.open = {}; F.sel = ''; if (box._flow) drawFlow(box, box._flow, kind); };
   let r; try { r = await api('apiFlows', { kind, days: F.days, item: F.item }); } catch (e) { $('#fwrap', box).innerHTML = `<p class="fempty">${esc(e.message)}</p>`; return; }
   if (!document.body.contains(box)) return;
-  drawFlow(box, r, kind);
+  box._flow = r; drawFlow(box, r, kind);
 }
 function drawFlow(box, r, kind) {
   const F = flowState(), d = A.d, st = d.settings, isM = kind === 'm', wrap = $('#fwrap', box), det = $('#fdet', box);
@@ -5596,20 +5624,27 @@ function drawFlow(box, r, kind) {
   const evAt = lid => (A.full.events || []).filter(e => e.locationId === lid && (e.status === 'active' || e.status === 'planned'));
   const nodeName = id => (r.nodes.find(n => n.id === id) || { name: id.slice(2) }).name;
   if (!locs.length) { wrap.innerHTML = '<p class="fempty">還沒有倉儲</p>'; return; }
-  // 欄：生產｜倉儲｜活動現場・寄賣（沒有的欄不畫）
-  const colKey = n => n.type === 'production' ? 0 : (n.type === 'event' || n.type === 'consign') ? 2 : 1;
-  let cols = [[], [], []]; locs.forEach(n => cols[colKey(n)].push(n));
-  const COLT = ['生產', '倉儲', '活動現場・寄賣'], colTitle = cols.map((c, k) => COLT[k]);
-  const keep = cols.map((c, k) => c.length ? k : -1).filter(k => k >= 0); cols = keep.map(k => cols[k]); const titles = keep.map(k => colTitle[k]);
+  // 層級（直欄，由左往右＝上游到下游）：可以自己設定；沒設定的依類型（生產 1、倉儲 2、活動現場／寄賣點 3）
+  const autoTier = n => n.type === 'production' ? 1 : (n.type === 'event' || n.type === 'consign') ? 3 : 2;
+  const tierOf = n => F.edit ? F.lay[n.id].tier : (n.tier || autoTier(n));
+  const ordOf = n => F.edit ? F.lay[n.id].tord : (n.tier && n.tord !== '' && n.tord !== undefined ? n.tord : null);
+  if (F.edit) locs.forEach(n => { if (!F.lay[n.id]) F.lay[n.id] = { tier: n.tier || autoTier(n), tord: 999 }; });
+  const maxT = Math.max(1, ...locs.map(tierOf)), names = F.edit ? F.names : (st.flowTiers || []);
+  let tiers = Array.from({ length: maxT + (F.edit ? 1 : 0) }, (_, k) => k + 1);
+  if (!F.edit) tiers = tiers.filter(t => locs.some(n => tierOf(n) === t));
+  let cols = tiers.map(t => locs.filter(n => tierOf(n) === t));
+  const titles = tiers.map(t => names[t - 1] || `第 ${t} 層`);
   const ci = {}; const reindex = () => cols.forEach((c, k) => c.forEach((n, j) => { ci[n.id] = [k, j]; }));
+  cols.forEach(c => c.sort((a, b) => (ordOf(a) ?? 1e6) - (ordOf(b) ?? 1e6)));
   reindex();
-  // 依連線對象的位置排序（減少交叉）：兩輪重心排序
+  // 沒有自己排過順序的欄：依連線對象的位置排序（減少交叉）
   const w = (a, b) => TE.filter(e => (e.from === a && e.to === b) || (e.from === b && e.to === a)).reduce((s, e) => s + e.qty, 0);
   for (let it = 0; it < 2; it++) cols.forEach((c, k) => {
-    if (c.length < 2) return;
+    if (c.length < 2 || c.some(n => ordOf(n) !== null && ordOf(n) !== 999)) return;
     const bc = n => { let sw = 0, sy = 0; locs.forEach(m => { if (ci[m.id][0] === k) return; const x = w(n.id, m.id); if (x) { sw += x; sy += x * ci[m.id][1]; } }); return sw ? sy / sw : ci[n.id][1]; };
     c.sort((a, b) => bc(a) - bc(b) || ci[a.id][1] - ci[b.id][1]); reindex();
   });
+  if (F.edit) cols.forEach((c, k) => c.forEach((n, j) => { F.lay[n.id] = { tier: tiers[k], tord: j }; }));
   const locNode = n => { const lid = n.locId, open = !!F.open[n.id], x = ext(n.id), evs = evAt(lid);
     const rows = open ? items.map(p => ({ p, g: (d.stock[p.id] || {})[lid] || 0, x: cs.filter(c => c.id).map(c => [c, xQty(d.stockX, p.id, lid, c.id)]).filter(y => y[1]) })).filter(y => y.g || y.x.length) : [];
     return `<div class="fn floc ${open ? 'open' : ''} ${n.active === false ? 'off' : ''} ${F.sel === n.id ? 'sel' : ''}" data-n="${esc(n.id)}" data-loc="${esc(lid)}" draggable="true">
@@ -5619,10 +5654,11 @@ function drawFlow(box, r, kind) {
         <div class="fio"><span>調入 <b>+${fmtN(tIn(n.id))}</b></span><span>調出 <i>−${fmtN(tOut(n.id))}</i></span></div>
         ${x.in || x.sale || x.out ? `<div class="fio fx2">${x.in ? `<span>入庫 +${fmtN(x.in)}</span>` : ''}${x.sale ? `<span>售出 −${fmtN(x.sale)}</span>` : ''}${x.out ? `<span>其他出庫 −${fmtN(x.out)}</span>` : ''}</div>` : ''}
         ${open ? `<div class="fitems">${rows.map(y => `<div class="fitem" draggable="true" data-item="${esc(y.p.id)}" data-loc="${esc(lid)}" title="拖到其他倉儲調撥"><span>${esc(pname(y.p))}<br>${y.x.map(([c, q]) => ctagHTML(st, c.id, c.name, q, '', isM)).join('')}</span><span class="n">${fmtN(y.g)}</span></div>`).join('') || '<p class="lab" style="padding:8px 0">這裡沒有庫存</p>'}</div>` : ''}</div></div>`; };
-  wrap.innerHTML = `<div class="fcan">${cols.map((c, k) => `<span class="fct" data-ct="${k}">${titles[k]}</span>` + c.map(locNode).join('')).join('')}<svg class="fsvg"></svg></div>
+  wrap.innerHTML = `${F.edit ? `<div class="fedit"><b>調整層級</b><span>把卡片拖到其他欄（層級）或上下調整順序；點欄位標題可以改名。最右邊的空欄可以開新的層級。</span><span class="sp"></span><button class="btn sm ghost" id="fe-auto">恢復依類型排列</button><button class="btn sm line" id="fe-x">取消</button><button class="btn sm pri" id="fe-ok">完成並儲存</button></div>` : ''}
+    <div class="fcan ${F.edit ? 'editing' : ''}">${cols.map((c, k) => `<span class="fct" data-ct="${k}" ${F.edit ? `data-tier="${tiers[k]}" title="點一下改名"` : ''}>${esc(titles[k])}${F.edit ? ' ✎' : ''}</span>${F.edit ? `<div class="fzone" data-zk="${k}">${c.length ? '' : '<span>拖到這裡<br>新增一層</span>'}</div>` : ''}` + c.map(locNode).join('')).join('')}<svg class="fsvg"></svg><div class="fins"></div></div>
     ${TE.length ? '' : `<p class="fempty" style="padding:6px 0 0">${r.days ? `最近 ${r.days} 天` : '目前'}倉儲之間沒有調撥。把一個倉儲拖到另一個倉儲上就可以調撥。</p>`}`;
   const can = $('.fcan', wrap), svg = $('.fsvg', wrap);
-  const CW = 214, MARG = 58, LANE = 11, VG = 34;
+  let CW = 214; const MARG = 52, LANE = 11, VG = 34;
   // 每條線走的路：相鄰欄→中間的通道；同欄→右邊（最後一欄用左邊）的通道；跨欄→上方走廊
   const nc = cols.length, gapL = Array.from({ length: Math.max(0, nc - 1) }, () => []), corr = [];
   TE.forEach(e => {
@@ -5633,6 +5669,7 @@ function drawFlow(box, r, kind) {
     else { e.route = 'skip'; const fw = cb > ca; e.g1 = fw ? ca : ca - 1; e.g2 = fw ? cb - 1 : cb; gapL[e.g1].push(e); gapL[e.g2].push(e); corr.push(e); }
   });
   const gapW = gapL.map(l => MARG * 2 + Math.max(1, l.length) * LANE + 10);
+  { const avail = wrap.clientWidth - 4 - gapW.reduce((a, b) => a + b, 0); CW = Math.max(168, Math.min(230, Math.floor(avail / Math.max(1, nc)))); } // 卡片寬度跟著畫面寬度
   const corrH = corr.length ? corr.length * LANE + 22 : 0, top0 = 24 + corrH;
   const colX = []; let xx = 0; cols.forEach((c, k) => { colX[k] = xx; xx += CW + (gapW[k] || 0); });
   // 放卡片（先放、量高度、再依連接數調整最小高度）
@@ -5650,7 +5687,9 @@ function drawFlow(box, r, kind) {
   let H = 0; const pos = {};
   cols.forEach((c, k) => { let y = top0 + 22; const vg = TE.some(e => e.route === 'vert' && ci[e.from][0] === k) ? 76 : VG; c.forEach(n => { const el = els[n.id], h = el.offsetHeight; pos[n.id] = { x: colX[k], y, w: CW, h }; el.style.left = colX[k] + 'px'; el.style.top = y + 'px'; y += h + vg; }); H = Math.max(H, y); });
   $$('.fct', can).forEach(t => { const k = +t.dataset.ct; t.style.left = colX[k] + 'px'; t.style.top = top0 + 'px'; });
-  const W = xx; can.style.width = W + 'px'; can.style.height = H + 'px';
+  if (F.edit) H = Math.max(H, top0 + 22 + 160);
+  $$('.fzone', can).forEach(z => { const k = +z.dataset.zk; z.style.left = (colX[k] - 10) + 'px'; z.style.top = (top0 + 16) + 'px'; z.style.width = (CW + 20) + 'px'; z.style.height = (H - top0 - 16) + 'px'; });
+  const W = xx; can.style.width = W + 'px'; can.style.height = H + 'px'; can.style.setProperty('--cw', CW + 'px');
   svg.setAttribute('width', W); svg.setAttribute('height', H);
   // 埠位：同一邊的線依對面端點的高度排開，間隔固定，不會擠在同一點
   const cy = id => pos[id].y + pos[id].h / 2, otherY = (pe) => cy(pe.end === 'a' ? pe.e.to : pe.e.from);
@@ -5725,6 +5764,7 @@ function drawFlow(box, r, kind) {
     const x = $('#fdx', det); if (x) x.onclick = () => { F.sel = ''; refresh(); };
   };
   const refresh = () => { $$('.floc', can).forEach(x => x.classList.toggle('sel', x.dataset.n === F.sel)); draw(); detail(); };
+  if (F.edit) { bindFlowEdit(box, r, kind, can, cols, tiers, pos); draw(); return; }
   // 點卡片：展開／收合＋看調入調出
   $$('.floc', can).forEach(el => el.onclick = ev => {
     if (ev.target.closest('.fitem')) return;
@@ -5743,6 +5783,52 @@ function drawFlow(box, r, kind) {
   });
   draw(); detail();
   box._redraw = null;
+}
+/** 調整層級模式：拖移卡片決定層級與順序 */
+function bindFlowEdit(box, r, kind, can, cols, tiers, pos) {
+  const F = flowState(), ins = $('.fins', can);
+  let drag = null, target = null;
+  const where = (ev) => { // 滑鼠所在的欄與插入位置
+    const g = can.getBoundingClientRect(), x = ev.clientX - g.left, y = ev.clientY - g.top;
+    let k = -1; $$('.fzone', can).forEach(z => { const zx = parseFloat(z.style.left), zw = parseFloat(z.style.width); if (x >= zx - 30 && x <= zx + zw + 30) k = +z.dataset.zk; });
+    if (k < 0) return null;
+    const list = cols[k].filter(n => n.id !== drag); let j = list.length;
+    for (let q = 0; q < list.length; q++) { const P = pos[list[q].id]; if (y < P.y + P.h / 2) { j = q; break; } }
+    const zx = parseFloat($(`.fzone[data-zk="${k}"]`, can).style.left) + 10;
+    const yy = !list.length ? (pos[cols[k][0] && cols[k][0].id] || { y: 70 }).y : j < list.length ? pos[list[j].id].y - 17 : pos[list[list.length - 1].id].y + pos[list[list.length - 1].id].h + 17;
+    return { k, j, x: zx, y: yy, list };
+  };
+  $$('.floc', can).forEach(el => {
+    el.onclick = null;
+    el.addEventListener('dragstart', ev => { drag = el.dataset.n; ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', drag); } catch (e) {} el.classList.add('dragging'); can.classList.add('dragon'); });
+    el.addEventListener('dragend', () => { el.classList.remove('dragging'); can.classList.remove('dragon'); ins.style.display = 'none'; $$('.fzone.on', can).forEach(z => z.classList.remove('on')); drag = null; });
+  });
+  can.addEventListener('dragover', ev => { if (!drag) return; const w = where(ev); if (!w) { ins.style.display = 'none'; return; } ev.preventDefault(); target = w;
+    $$('.fzone', can).forEach(z => z.classList.toggle('on', +z.dataset.zk === w.k));
+    ins.style.display = 'block'; ins.style.left = w.x + 'px'; ins.style.top = w.y + 'px'; });
+  can.addEventListener('drop', ev => { ev.preventDefault(); if (!drag || !target) return; const w = target, id = drag; drag = null;
+    const list = w.list.map(n => n.id); list.splice(w.j, 0, id);
+    // 原本的欄重新編號，新的欄依插入位置編號
+    F.lay[id] = { tier: tiers[w.k], tord: 0 };
+    list.forEach((nid, q) => { F.lay[nid] = { tier: tiers[w.k], tord: q }; });
+    // 拿掉空掉的中間層級，讓層級連續
+    const used = [...new Set(Object.values(F.lay).map(x => x.tier))].sort((a, b) => a - b), map = {}; used.forEach((t, q) => { map[t] = q + 1; });
+    Object.values(F.lay).forEach(x => { x.tier = map[x.tier]; });
+    const nn = []; used.forEach((t, q) => { nn[q] = F.names[t - 1] || ''; }); F.names = nn;
+    drawFlow(box, r, kind); });
+  $$('.fct[data-tier]', can).forEach(t => t.onclick = async () => {
+    const k = +t.dataset.tier, v = await promptText('層級名稱', `第 ${k} 層的名稱`, '例：生產、倉儲、通路、活動');
+    if (v === null || v === undefined) return; F.names[k - 1] = v; drawFlow(box, r, kind); });
+  $('#fe-x', box).onclick = () => { F.edit = false; drawFlow(box, r, kind); };
+  $('#fe-auto', box).onclick = async () => {
+    if (!await confirmBox('恢復依類型排列？', '所有倉儲會依類型自動放到層級：生產 → 倉儲 → 活動現場・寄賣點，層級名稱也會清掉。', '恢復')) return;
+    F.edit = false; try { await act(() => api('apiSaveFlowLayout', r.nodes.filter(n => n.side === 'loc').map(n => ({ id: n.locId, tier: '' })), []), '已恢復依類型排列'); } catch (e) { F.edit = true; }
+  };
+  $('#fe-ok', box).onclick = async () => {
+    const list = r.nodes.filter(n => n.side === 'loc').map(n => ({ id: n.locId, tier: F.lay[n.id].tier, tord: F.lay[n.id].tord }));
+    const names = F.names.map(x => x || '');
+    F.edit = false; try { await act(() => api('apiSaveFlowLayout', list, names), '已儲存層級'); } catch (e) { F.edit = true; drawFlow(box, r, kind); }
+  };
 }
 /** 拖移後的調撥視窗 */
 function flowMoveDialog(from, to, item, isM) {
