@@ -2287,6 +2287,17 @@ table.mtx th{white-space:nowrap}
 .orow{display:flex;gap:6px;align-items:center;margin-bottom:6px}.orow .inp{min-height:36px;padding:6px 10px;font-size:14px}
 .orow .oc{width:84px;flex:none}.orow .on{flex:1;min-width:0}.orow .btn.sm{padding:0 8px;min-height:32px}
 .seg.stkind{margin:0 0 14px}
+.cx0{--cx:var(--amb)}.cx1{--cx:var(--red)}.cx2{--cx:#2F6FB0}.cx3{--cx:#1D8A7A}.cx4{--cx:#A0478A}.cx5{--cx:var(--ink2)}
+.lvl i.cxb{background:var(--cx)}
+.ctag{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:1.4;padding:2px 8px;border:1px solid var(--cx);color:var(--cx);margin:4px 6px 0 0;white-space:nowrap}
+.ctag b{font-weight:500}
+.cdot{display:inline-block;width:8px;height:8px;background:var(--cx);margin-right:6px;flex:none}
+.seg.ctabs{flex-wrap:wrap;margin:0 0 4px}.seg.ctabs button{display:inline-flex;align-items:center}.seg.ctabs button.on .cdot{box-shadow:0 0 0 1px var(--on-ink)}
+.ctabs .cn,.chip .cn{margin-left:8px;font-size:11px;opacity:.75}
+.seg.ctabs #addCond{border-style:dashed}
+.csec{display:flex;align-items:center;gap:4px;margin:26px 0 8px;padding-bottom:8px;border-bottom:1px solid var(--ink);font-size:15px;font-weight:500}
+.csec .lab{margin-left:auto}
+.chip.cv{display:inline-flex;align-items:center}
 .rgrp{margin-top:10px}.rgrp>.lab{display:block;margin-bottom:6px;font-size:11px}
 .modesw{display:grid;grid-template-columns:1fr 1fr;margin:10px 18px 0;border:1px solid var(--line2)}
 .modesw button{border:0;background:var(--surf);min-height:42px;font-size:14px;font-weight:500;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
@@ -2879,6 +2890,10 @@ function lvlBar(q, extras, lv) {
   return `<div class="lvl" title="${esc(tip)}">${q > 0 ? `<i class="${s}" style="width:${w(q)}"></i>` : ''}${ex.map((x, i) => `<i class="x${i % 3}" style="width:${w(x[1])}"></i>`).join('')}${lv.safe ? `<b class="mk" style="left:${w(lv.safe)}"></b>` : ''}${lv.target ? `<b class="tg" style="left:${w(lv.target)}"></b>` : ''}</div>`;
 }
 const lvlLegendHTML = st => `<div class="lvlg"><span><i class="ok"></i>充足</span><span><i class="low"></i>偏低（≦安全庫存）</span><span><i class="out"></i>缺貨</span><span><i class="over"></i>過量（＞目標）</span>${condsOf(st).filter(c => c.id).map((c, i) => `<span><i class="x${i % 3}"></i>${esc(c.name)}</span>`).join('')}<span><b class="mk"></b>安全庫存</span><span><b class="tg"></b>目標水位</span></div>`;
+/* 品況分類顯示：每個品況一個顏色（良品之外） */
+const cxOf = (st, id) => Math.max(0, condsOf(st).filter(c => c.id).findIndex(c => c.id === id)) % 6;
+const ctagHTML = (st, id, name, n, u) => `<span class="ctag cx${cxOf(st, id)}">${esc(name)} <b class="n">${fmtN(n)}</b>${u ? ' ' + esc(u) : ''}</span>`;
+const condBar = (q, max, i) => `<div class="lvl"><i class="cxb cx${i}" style="width:${Math.max(0, Math.min(100, q / Math.max(max, 1) * 100)).toFixed(1)}%"></i></div>`;
 
 function headerHTML(st, name) {
   return `<header class="m-h">${logoHTML(st, 14)}<span class="sp"></span><button class="who" id="who" aria-label="我的設定">${esc(name)}<i>${esc(name.charAt(0))}</i></button></header>`;
@@ -4138,6 +4153,9 @@ function renderInv() {
   const d = M.data, st = d.settings, mm = $('#mm'), locs = actLocs(), isM = M.dKind === 'm', cs = isM ? [{ id: '', name: '' }] : condsOf(st), multi = cs.length > 1, items = dItems();
   if (!M.dLoc || !locs.some(l => l.id === M.dLoc)) M.dLoc = (locs.find(l => l.id === M.user.locationId && l.type !== 'event') || locs.find(l => l.type === 'warehouse') || locs[0] || {}).id;
   const vl = M.dLoc, L = locs.find(l => l.id === vl) || {};
+  if (isM || (M.dCond !== '*' && !cs.some(c => c.id === M.dCond))) M.dCond = '';
+  const dc = M.dCond || '', qC = (pid, lid, c) => c ? xQty(d.stockX, pid, lid, c) : qtyAt(pid, lid);
+  const cTot = c => items.reduce((a, p) => a + qC(p.id, vl, c), 0);
   const good = items.reduce((a, p) => a + qtyAt(p.id, vl), 0);
   const xT = cs.filter(c => c.id).map(c => [c.name, items.reduce((a, p) => a + xQty(d.stockX, p.id, vl, c.id), 0)]).filter(x => x[1]);
   const states = items.map(p => lvlState(qtyAt(p.id, vl), levelFor(st, p, vl)));
@@ -4150,20 +4168,27 @@ function renderInv() {
     <div class="opgrid">${[['in', '入庫', '工廠交貨、退回'], ['out', '出庫', '銷售、行銷、耗損'], ['move', '調撥', '倉儲之間移動'], ['count', '盤點', '點數並更新庫存'], ...(multi && !isM ? [['conv', '品況轉換', '例：良品 → 破損、補上包裝']] : [])].map(([k, t, s2]) =>
       `<button class="opbtn" data-op="${k}" ${k === 'conv' ? 'style="grid-column:1/-1;min-height:64px"' : ''}><b>${t}</b><span>${s2}</span></button>`).join('')}</div>
     <div class="pad">${(d.supplies || []).length ? `<div class="modesw" style="margin:0 0 14px"><button data-dk="p" class="${isM ? '' : 'on'}">商品</button><button data-dk="m" class="${isM ? 'on' : ''}">物料</button></div>` : ''}<div class="chips" id="dlocs">${locs.map(l => `<button class="chip ${l.id === vl ? 'on' : ''}" data-l="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">${esc(LOC_TYPE[l.type] || '')}</span></button>`).join('')}</div>
-      <div style="border-top:1px solid var(--ink);margin-top:18px">
-      ${items.map(p => { const q = qtyAt(p.id, vl), lv = levelFor(st, p, vl), s = lvlState(q, lv), xs = isM ? [] : xList(st, d.stockX, p.id, vl), u = unitOf(st, p);
-        return `<div class="srow" style="align-items:start;${isM ? 'grid-template-columns:minmax(0,1fr) auto' : ''}">${isM ? '' : thumbHTML(p)}<div style="min-width:0"><b>${esc(p.name)}</b><span class="faint" style="font-size:13px">${esc([p.spec, isM ? p.category : ''].filter(Boolean).join('・'))}</span>
-            ${xs.some(x => x[1]) ? `<div class="xq">${xs.filter(x => x[1]).map(x => `${esc(x[0])} ${fmtN(x[1])} ${esc(u)}`).join('・')}</div>` : ''}
-            ${lvlBar(q, xs, lv)}<div class="xq n">${lv.safe ? `安全 ${fmtN(lv.safe)}` : ''}${lv.target ? ` · 目標 ${fmtN(lv.target)}` : ''}</div></div>
-          <div class="q n" style="color:${q < 0 ? 'var(--red)' : s === 'low' ? 'var(--amb)' : 'inherit'}">${fmtN(q)}<small class="lab" style="text-transform:none">${esc(u)}</small><span class="lvs ${s}">${LVL_TXT[s]}</span></div></div>`; }).join('') || `<p class="muted">${isM ? '還沒有物料，請管理者在後台「庫存與倉儲 → 物料庫存」新增' : '沒有品項'}</p>`}
-      </div>${isM ? lvlLegendHTML({ conds: [{ id: '', name: '' }] }) : lvlLegendHTML(st)}</div>
-    ${locs.length > 1 ? `<div class="sec"><h2>各倉儲</h2><span class="lab">良品數量</span></div>
+      ${multi ? `<div class="lab" style="margin-top:18px">依品況查看</div><div class="chips" id="dconds" style="margin-top:8px">${cs.map(c => `<button class="chip cv ${dc === c.id ? 'on' : ''}" data-cv="${esc(c.id)}">${c.id ? `<i class="cdot cx${cxOf(st, c.id)}"></i>` : ''}${esc(c.name)}<span class="cn n">${fmtN(cTot(c.id))}</span></button>`).join('')}<button class="chip cv ${dc === '*' ? 'on' : ''}" data-cv="*">全部分類</button></div>` : ''}
+      ${(dc === '*' ? cs : [cs.find(c => c.id === dc) || cs[0]]).map(c => {
+        const head = multi ? `<div class="csec" style="margin-top:20px">${c.id ? `<i class="cdot cx${cxOf(st, c.id)}"></i>` : ''}${esc(c.name)}<span class="lab n">${fmtN(cTot(c.id))} ${esc(uAll)}</span></div>` : '<div style="border-top:1px solid var(--ink);margin-top:18px"></div>';
+        if (!c.id) return head + (items.map(p => { const q = qtyAt(p.id, vl), lv = levelFor(st, p, vl), s = lvlState(q, lv), u = unitOf(st, p);
+          return `<div class="srow" style="align-items:start;${isM ? 'grid-template-columns:minmax(0,1fr) auto' : ''}">${isM ? '' : thumbHTML(p)}<div style="min-width:0"><b>${esc(p.name)}</b><span class="faint" style="font-size:13px">${esc([p.spec, isM ? p.category : ''].filter(Boolean).join('・'))}</span>
+            ${lvlBar(q, [], lv)}<div class="xq n">${lv.safe ? `安全 ${fmtN(lv.safe)}` : ''}${lv.target ? ` · 目標 ${fmtN(lv.target)}` : ''}</div></div>
+          <div class="q n" style="color:${q < 0 ? 'var(--red)' : s === 'low' ? 'var(--amb)' : 'inherit'}">${fmtN(q)}<small class="lab" style="text-transform:none">${esc(u)}</small><span class="lvs ${s}">${LVL_TXT[s]}</span></div></div>`; }).join('') || `<p class="muted">${isM ? '還沒有物料，請管理者在後台「庫存與倉儲 → 物料庫存」新增' : '沒有品項'}</p>`);
+        const rows = items.filter(p => qC(p.id, vl, c.id)), max = Math.max(1, ...rows.map(p => qC(p.id, vl, c.id))), ci = cxOf(st, c.id);
+        return head + (rows.map(p => { const q = qC(p.id, vl, c.id), u = unitOf(st, p);
+          return `<div class="srow" style="align-items:start">${thumbHTML(p)}<div style="min-width:0"><b>${esc(p.name)}</b><span class="faint" style="font-size:13px">${esc(p.spec)}</span>${condBar(q, max, ci)}</div>
+          <div class="q n">${fmtN(q)}<small class="lab" style="text-transform:none">${esc(u)}</small></div></div>`; }).join('') || `<p class="muted" style="padding:14px 0">這個倉儲沒有「${esc(c.name)}」</p>`);
+      }).join('')}
+      ${dc === '' || dc === '*' ? lvlLegendHTML({ conds: [{ id: '', name: '' }] }) : ''}</div>
+    ${locs.length > 1 ? `<div class="sec"><h2>各倉儲</h2><span class="lab">${esc(isM ? '' : condNm(st, dc === '*' ? '' : dc))}數量</span></div>
       <div class="pad scroll"><table class="t mtx"><thead><tr><th>品項</th>${locs.map(l => `<th class="r ${l.id === vl ? 'cur' : ''}">${esc(l.name)}</th>`).join('')}<th class="r">合計</th></tr></thead><tbody>
-      ${items.map(p => `<tr><td style="min-width:72px">${esc(isM ? p.name : (p.spec || p.name))}</td>${locs.map(l => { const q = qtyAt(p.id, l.id), s = lvlState(q, levelFor(st, p, l.id)); return `<td class="r n ${l.id === vl ? 'cur' : ''}" style="color:${s === 'out' ? 'var(--red)' : s === 'low' ? 'var(--amb)' : 'inherit'}">${fmtN(q)}</td>`; }).join('')}<td class="r n">${fmtN(locs.reduce((a, l) => a + qtyAt(p.id, l.id), 0))}</td></tr>`).join('')}
+      ${(mc => items.map(p => `<tr><td style="min-width:72px">${esc(isM ? p.name : (p.spec || p.name))}</td>${locs.map(l => { const q = qC(p.id, l.id, mc), s = mc ? '' : lvlState(q, levelFor(st, p, l.id)); return `<td class="r n ${l.id === vl ? 'cur' : ''}" style="color:${s === 'out' ? 'var(--red)' : s === 'low' ? 'var(--amb)' : mc && !q ? 'var(--ink3)' : 'inherit'}">${fmtN(q)}</td>`; }).join('')}<td class="r n">${fmtN(locs.reduce((a, l) => a + qC(p.id, l.id, mc), 0))}</td></tr>`).join(''))(dc === '*' ? '' : dc)}
       </tbody></table></div>` : ''}`;
   $$('#dlocs .chip').forEach(b => b.onclick = () => { M.dLoc = b.dataset.l; renderInv(); });
   $$('[data-op]', mm).forEach(b => b.onclick = () => opSheet(b.dataset.op));
   $$('[data-dk]', mm).forEach(b => b.onclick = () => { M.dKind = b.dataset.dk; renderInv(); });
+  $$('#dconds [data-cv]', mm).forEach(b => b.onclick = () => { M.dCond = b.dataset.cv; renderInv(); });
 }
 
 /* ---- 入庫／出庫／調撥／盤點／品況轉換 ---- */
@@ -4897,8 +4922,8 @@ function bundleEditor(b) {
 function vStock() {
   const d = A.d, low = Number(d.settings.lowStock) || 0;
   const locTot = l => d.products.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0);
-  $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '水位條顯示每個倉儲的良品數量與其他品況，點格子可以入庫、盤點、調撥或轉換品況。異動紀錄可以按「編輯」修改原因，後台調整、調撥與手機的日常作業也能修改數量或作廢。')
-    + `<div class="seg stkind" id="stk"><button data-k="p" class="${A.stKind !== 'm' ? 'on' : ''}">商品庫存</button><button data-k="m" class="${A.stKind === 'm' ? 'on' : ''}">物料庫存<span class="lab" style="margin-left:6px;font-size:10px">${fmtN((d.materials || []).length)}</span></button></div>`
+  $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '水位條顯示每個倉儲的良品數量；無包裝、破損等其他品況用上方的分類切換查看。點格子可以入庫、盤點、調撥或轉換品況。異動紀錄可以按「編輯」修改原因，後台調整、調撥與手機的日常作業也能修改數量或作廢。')
+    + `<div class="seg stkind" id="stk"><button data-k="p" class="${A.stKind !== 'm' ? 'on' : ''}">商品庫存</button><button data-k="m" class="${A.stKind === 'm' ? 'on' : ''}">物料庫存<span class="lab" style="margin-left:6px;font-size:10px">${fmtN((d.supplies || []).length)}</span></button></div>`
     + stockLevelBoxHTML(d, A.stKind === 'm' ? 'm' : 'p') + `
     <div class="cols stk1">
       <div class="box"><h3>庫存異動紀錄<span class="sp"></span><span class="lab">最近 500 筆</span></h3>
@@ -4917,7 +4942,9 @@ function vStock() {
   $$('#stk button').forEach(b => b.onclick = () => { A.stKind = b.dataset.k; vStock(); });
   const am2 = $('#addMat'); if (am2) am2.onclick = () => materialEditor();
   $$('[data-em]').forEach(b => b.onclick = () => materialEditor((d.supplies || []).find(x => x.id === b.dataset.em)));
-  $$('.lvcell').forEach(b => b.onclick = () => stockDialog(b.dataset.p, b.dataset.l));
+  $$('.lvcell').forEach(b => b.onclick = () => stockDialog(b.dataset.p, b.dataset.l, b.dataset.c || ''));
+  $$('#ctabs [data-cv]').forEach(b => b.onclick = () => { A.stCond = b.dataset.cv; vStock(); });
+  const ac = $('#addCond'); if (ac) ac.onclick = () => addCondFlow();
 
   const sm = $('#slMore'); if (sm) sm.onclick = () => { $('.slog').classList.add('all'); sm.remove(); };
   $$('[data-sle]').forEach(b => b.onclick = () => stockLogDialog(d.stockLog.find(l => l.row === b.dataset.sle)));
@@ -4935,22 +4962,13 @@ function stockDialog(pid, lid, preCond) {
   const others = d.locations.filter(x => x.id !== lid), qOf = (c, loc) => c ? xQty(d.stockX, pid, loc || lid, c) : ((d.stock[pid] || {})[loc || lid] || 0);
   let mode = 'add', cond = cs.some(c => c.id === preCond) ? preCond : '', cur = qOf(cond);
   const m = modal({ title: `${pname(p)} · ${l.name}`,
-    body: `${!isMat ? `<div class="spec" style="border-top:1px solid var(--ink)">${cs.map(c => `<span style="display:inline-block;margin-right:18px">${esc(c.name)} <b class="n" style="font-weight:500">${fmtN(qOf(c.id))}</b></span>`).join('')}</div>
-        <div class="lbl lab" style="margin:16px 0 8px">要調整的品況</div><div class="seg" id="cd" style="flex-wrap:wrap">${cs.map(c => `<button data-c="${esc(c.id)}" class="${c.id === cond ? 'on' : ''}">${esc(c.name)}</button>`).join('')}<button type="button" data-addc>＋ 新增品況</button></div>` : ''}
+    body: `${!isMat ? `<div style="border-top:1px solid var(--ink);padding-top:10px"><span class="lab">這一格的庫存</span><div><span class="ctag cx5" style="--cx:var(--ok)">良品 <b class="n">${fmtN(qOf(''))}</b></span>${cs.filter(c => c.id && qOf(c.id)).map(c => ctagHTML(st, c.id, c.name, qOf(c.id))).join('')}</div></div>
+        <div class="lbl lab" style="margin:16px 0 8px">要調整的品況</div><div class="seg" id="cd" style="flex-wrap:wrap">${cs.map(c => `<button data-c="${esc(c.id)}" class="${c.id === cond ? 'on' : ''}" style="display:inline-flex;align-items:center">${c.id ? `<i class="cdot cx${cxOf(st, c.id)}"></i>` : ''}${esc(c.name)}</button>`).join('')}<button type="button" data-addc>＋ 新增品況</button></div>` : ''}
       <div class="spec" style="border-top:1px solid var(--ink);margin-top:16px"><span>目前庫存<span id="cdn">${!isMat ? '（' + esc(condNm(st, cond)) + '）' : ''}</span></span><span class="n" style="font-size:28px;font-weight:300"><span id="curq">${fmtN(cur)}</span> <small class="muted" style="font-size:14px">${esc(u)}</small></span></div>
       <div class="seg" id="md" style="margin:20px 0;flex-wrap:wrap"><button data-m="add" class="on">入庫／出庫</button><button data-m="set">盤點設定為</button><button data-m="move">調撥</button>${cs.length > 1 ? '<button data-m="conv">品況轉換</button>' : ''}</div><div id="mf"></div>`,
     foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">確定</button>` });
   const addc = $('[data-addc]', m);
-  if (addc) addc.onclick = async () => {
-    const name = await promptText('新增品況', '品況名稱', '例：展示品、待維修、包裝受損');
-    if (!name) return;
-    if (cs.some(c => c.name === name)) return toast('已經有這個品況', 'err');
-    try {
-      await act(() => api('apiSaveSettings', { conds: [...condsOf(A.d.settings), { id: '', name }] }), '已新增品況');
-      const nc = condsOf(A.d.settings).find(c => c.name === name);
-      m.close(); stockDialog(pid, lid, nc ? nc.id : '');
-    } catch (e) {}
-  };
+  if (addc) addc.onclick = async () => { const id = await addCondFlow(); if (id) { m.close(); stockDialog(pid, lid, id); } };
   $$('#cd button[data-c]', m).forEach(b => b.onclick = () => { cond = b.dataset.c; cur = qOf(cond); $$('#cd button[data-c]', m).forEach(x => x.classList.toggle('on', x === b)); $('#curq', m).textContent = fmtN(cur); $('#cdn', m).textContent = '（' + condNm(st, cond) + '）'; draw(); });
   const draw = () => {
     $$('#md button', m).forEach(b => b.classList.toggle('on', b.dataset.m === mode));
@@ -5049,32 +5067,68 @@ function locCardsHTML(d, kind) {
   const units = [...new Set(items.map(p => unitOf(st, p)))], uAll = units.length === 1 ? units[0] : kind === 'm' ? '個' : '件';
   return `<div class="lcards">${stockLocs(d, kind).map(l => {
     const good = items.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0);
-    const xs = cs.filter(c => c.id).map(c => [c.name, items.reduce((a, p) => a + xQty(d.stockX, p.id, l.id, c.id), 0)]).filter(x => x[1]);
+    const xs = cs.filter(c => c.id).map(c => [c.name, items.reduce((a, p) => a + xQty(d.stockX, p.id, l.id, c.id), 0), c.id]).filter(x => x[1]);
     const ss = items.map(p => lvlState((d.stock[p.id] || {})[l.id] || 0, levelFor(st, p, l.id)));
     const val = items.reduce((a, p) => a + Math.max(0, (d.stock[p.id] || {})[l.id] || 0) * (Number(p.cost) || 0), 0);
     const seg = ['ok', 'low', 'out', 'over'].map(k => [k, ss.filter(x => x === k).length]).filter(x => x[1]);
     return `<div class="lcard ${l.active === false ? 'off' : ''}"><div class="row" style="gap:8px"><b>${esc(l.name)}</b><span class="tag">${esc(LOC_TYPE[l.type] || '倉儲')}</span>${l.active === false ? '<span class="tag red">停用</span>' : ''}</div>
       <div class="big n">${fmtN(good)}<small> ${esc(uAll)}${kind === 'm' ? '' : '良品'}</small></div>
-      <div class="faint" style="font-size:12px;min-height:18px">${xs.map(x => `${esc(x[0])} ${fmtN(x[1])}`).join('・') || '&nbsp;'}</div>
+      <div style="min-height:26px">${xs.map(x => ctagHTML(st, x[2], x[0], x[1])).join('') || (kind === 'm' || cs.length < 2 ? '' : '<span class="lab" style="display:inline-block;margin-top:8px">只有良品</span>')}</div>
       <div class="stk">${seg.map(([k, n]) => `<i class="${k}" style="flex:${n}"></i>`).join('') || '<i style="flex:1;background:var(--line)"></i>'}</div>
       <div class="lab n" style="text-transform:none;margin-top:8px">${seg.map(([k, n]) => `<span class="lvs ${k}">${LVL_TXT[k]} ${n}</span>`).join('　')}${val ? `<span style="float:right">成本 ${money(val)}</span>` : ''}</div></div>`; }).join('') || '<p class="muted">還沒有倉儲</p>'}</div>`;
 }
 function stockLevelBoxHTML(d, kind) {
-  const st = d.settings, cs = kind === 'm' ? [{ id: '', name: '' }] : condsOf(st), items = stItems(d, kind);
-  const locs = stockLocs(d, kind), stX = kind === 'm' ? {} : d.stockX;
-  const units = [...new Set(items.map(p => unitOf(st, p)))], uAll = units.length === 1 ? units[0] : '件';
-  return `<div class="box"><h3>${kind === 'm' ? '物料水位' : '倉儲水位'}<span class="sp"></span>${kind === 'm' ? '<button class="btn sm pri" id="addMat" style="margin-right:8px">＋ 新增物料</button>' : ''}<button class="btn sm line" id="lvset">設定安全庫存／目標水位</button></h3>
+  const st = d.settings, isM = kind === 'm', cs = isM ? [{ id: '', name: '' }] : condsOf(st), items = stItems(d, kind);
+  const locs = stockLocs(d, kind), allLocs = d.locations;
+  if (!isM && A.stCond !== '*' && !cs.some(c => c.id === A.stCond)) A.stCond = '';
+  const cur = isM ? '' : (A.stCond || '');
+  const qC = (pid, lid, c) => c ? xQty(d.stockX, pid, lid, c) : ((d.stock[pid] || {})[lid] || 0);
+  const tot = c => items.reduce((a, p) => a + allLocs.reduce((b, l) => b + qC(p.id, l.id, c), 0), 0);
+  const head = `<thead><tr><th style="min-width:180px">${isM ? '物料' : '品項'}</th>${locs.map(l => `<th style="min-width:150px">${esc(l.name)}<br><span class="lab" style="font-size:10px">${esc(LOC_TYPE[l.type] || '')}${l.active === false ? '・停用' : ''}</span></th>`).join('')}<th class="r">合計</th></tr></thead>`;
+  const nameTD = p => `<td><div class="row">${isM ? '' : thumbHTML(p)}<span class="pnm">${esc(p.name)} <span class="faint">${esc(p.spec)}</span>${isM && p.category ? ` <span class="tag">${esc(p.category)}</span>` : ''}${p.active ? '' : isM ? ' <span class="tag red">停用</span>' : ' <span class="tag">隱藏</span>'}
+        ${isM ? `<br><button class="btn sm ghost" data-em="${esc(p.id)}" style="margin-top:4px;padding:0 8px">編輯物料</button>` : ''}</span></div></td>`;
+  // 良品（或物料）：水位條
+  const goodTable = () => `<div class="scroll"><table class="t lvt">${head}<tbody>
+    ${items.map(p => { const u = unitOf(st, p);
+      return `<tr>${nameTD(p)}
+      ${locs.map(l => { const q = qC(p.id, l.id, ''), lv = levelFor(st, p, l.id), s = lvlState(q, lv);
+        return `<td><button class="lvcell" data-p="${esc(p.id)}" data-l="${esc(l.id)}" data-c=""><span class="row" style="gap:6px;align-items:baseline"><span class="n" style="font-size:18px;color:${q < 0 ? 'var(--red)' : 'inherit'}">${fmtN(q)}</span><span class="faint" style="font-size:12px">${esc(u)}</span><span class="sp"></span><span class="lvs ${s}">${LVL_TXT[s]}</span></span>
+          ${lvlBar(q, [], lv)}<span class="xq n" style="display:block">${lv.target ? `目標 ${fmtN(lv.target)}` : lv.safe ? `安全 ${fmtN(lv.safe)}` : '&nbsp;'}</span></button></td>`; }).join('')}
+      <td class="r n" style="font-weight:500">${fmtN(stockTotal(d.stock, p.id))} <span class="faint" style="font-size:12px">${esc(u)}</span></td></tr>`; }).join('') || `<tr><td colspan="${locs.length + 2}" class="faint" style="text-align:center;padding:40px">${isM ? '還沒有物料。按「新增物料」加入包裝盒、提袋、緩衝材等商品以外的東西。' : '請先新增商品'}</td></tr>`}
+    </tbody></table></div>${lvlLegendHTML({ conds: [{ id: '', name: '' }] })}`;
+  // 其他品況：只列有這個品況的品項，長條以這張表最多的一格為滿格
+  const condTable = c => {
+    const rows = items.filter(p => allLocs.some(l => qC(p.id, l.id, c.id)));
+    const max = Math.max(1, ...rows.flatMap(p => locs.map(l => qC(p.id, l.id, c.id)))), ci = cxOf(st, c.id);
+    if (!rows.length) return `<p class="faint" style="padding:18px 0">目前沒有「${esc(c.name)}」的庫存。可以在手機或點格子用「品況轉換」把良品轉過來，或入庫時選這個品況。</p>`;
+    return `<div class="scroll"><table class="t lvt">${head}<tbody>
+    ${rows.map(p => { const u = unitOf(st, p);
+      return `<tr>${nameTD(p)}${locs.map(l => { const q = qC(p.id, l.id, c.id);
+        return `<td><button class="lvcell" data-p="${esc(p.id)}" data-l="${esc(l.id)}" data-c="${esc(c.id)}"><span class="row" style="gap:6px;align-items:baseline"><span class="n" style="font-size:18px;color:${q ? 'inherit' : 'var(--ink3)'}">${fmtN(q)}</span><span class="faint" style="font-size:12px">${esc(u)}</span></span>
+          ${q ? condBar(q, max, ci) : '<div class="lvl"></div>'}<span class="xq">&nbsp;</span></button></td>`; }).join('')}
+      <td class="r n" style="font-weight:500">${fmtN(allLocs.reduce((a, l) => a + qC(p.id, l.id, c.id), 0))} <span class="faint" style="font-size:12px">${esc(u)}</span></td></tr>`; }).join('')}
+    </tbody></table></div>`;
+  };
+  const sec = c => `<div class="csec">${c.id ? `<i class="cdot cx${cxOf(st, c.id)}"></i>` : ''}${esc(c.name)}<span class="lab n">合計 ${fmtN(tot(c.id))}</span></div>`;
+  const tabs = isM ? '' : `<div class="seg ctabs" id="ctabs">${cs.map(c => `<button data-cv="${esc(c.id)}" class="${cur === c.id ? 'on' : ''}">${c.id ? `<i class="cdot cx${cxOf(st, c.id)}"></i>` : ''}${esc(c.name)}<span class="cn n">${fmtN(tot(c.id))}</span></button>`).join('')}${cs.length > 1 ? `<button data-cv="*" class="${cur === '*' ? 'on' : ''}">全部分類</button>` : ''}<button type="button" id="addCond">＋ 新增品況</button></div>`;
+  const body = isM ? goodTable()
+    : cur === '*' ? cs.map(c => sec(c) + (c.id ? condTable(c) : goodTable())).join('')
+    : cur ? sec(cs.find(c => c.id === cur)) + condTable(cs.find(c => c.id === cur))
+    : goodTable();
+  return `<div class="box"><h3>${isM ? '物料水位' : '倉儲水位'}<span class="sp"></span>${isM ? '<button class="btn sm pri" id="addMat" style="margin-right:8px">＋ 新增物料</button>' : ''}<button class="btn sm line" id="lvset">設定安全庫存／目標水位</button></h3>
     ${locCardsHTML(d, kind)}
-    <div class="scroll"><table class="t lvt"><thead><tr><th style="min-width:180px">${kind === 'm' ? '物料' : '品項'}</th>${locs.map(l => `<th style="min-width:150px">${esc(l.name)}<br><span class="lab" style="font-size:10px">${esc(LOC_TYPE[l.type] || '')}${l.active === false ? '・停用' : ''}</span></th>`).join('')}<th class="r">${kind === 'm' ? '合計' : '良品合計'}</th></tr></thead><tbody>
-    ${items.map(p => { const u = unitOf(st, p), tot = stockTotal(d.stock, p.id);
-      return `<tr><td><div class="row">${kind === 'm' ? '' : thumbHTML(p)}<span class="pnm">${esc(p.name)} <span class="faint">${esc(p.spec)}</span>${kind === 'm' && p.category ? ` <span class="tag">${esc(p.category)}</span>` : ''}${p.active ? '' : kind === 'm' ? ' <span class="tag red">停用</span>' : ' <span class="tag">隱藏</span>'}
-        ${kind === 'm' ? `<br><button class="btn sm ghost" data-em="${esc(p.id)}" style="margin-top:4px;padding:0 8px">編輯物料</button>` : ''}</span></div></td>
-      ${locs.map(l => { const q = (d.stock[p.id] || {})[l.id] || 0, lv = levelFor(st, p, l.id), s = lvlState(q, lv), xs = kind === 'm' ? [] : xList(st, stX, p.id, l.id);
-        return `<td><button class="lvcell" data-p="${esc(p.id)}" data-l="${esc(l.id)}"><span class="row" style="gap:6px;align-items:baseline"><span class="n" style="font-size:18px;color:${q < 0 ? 'var(--red)' : 'inherit'}">${fmtN(q)}</span><span class="faint" style="font-size:12px">${esc(u)}</span><span class="sp"></span><span class="lvs ${s}">${LVL_TXT[s]}</span></span>
-          ${lvlBar(q, xs, lv)}<span class="xq n" style="display:block">${xs.filter(x => x[1]).map(x => `${esc(x[0])} ${fmtN(x[1])}`).join('・') || (lv.target ? `目標 ${fmtN(lv.target)}` : lv.safe ? `安全 ${fmtN(lv.safe)}` : '&nbsp;')}</span></button></td>`; }).join('')}
-      <td class="r n" style="font-weight:500">${fmtN(tot)} <span class="faint" style="font-size:12px">${esc(u)}</span></td></tr>`; }).join('') || `<tr><td colspan="${locs.length + 2}" class="faint" style="text-align:center;padding:40px">${kind === 'm' ? '還沒有物料。按「新增物料」加入包裝盒、提袋、緩衝材等商品以外的東西。' : '請先新增商品'}</td></tr>`}
-    </tbody></table></div>${kind === 'm' ? lvlLegendHTML({ conds: [{ id: '', name: '' }] }) : lvlLegendHTML(st)}
-    <p class="lab" style="margin-top:12px">${kind === 'm' ? '點格子可以入庫、盤點或調撥。手機日常管理也可以切換到「物料」登記。' : '點格子可以入庫、盤點、調撥或轉換品況。安全庫存沒有個別設定時用品項的安全庫存；銷售、贈品只會從「良品」扣。'}</p></div>`;
+    ${tabs ? `<div class="lab" style="margin:0 0 8px">依品況分類查看</div>${tabs}` : ''}
+    ${body}
+    <p class="lab" style="margin-top:12px">${isM ? '點格子可以入庫、盤點或調撥。手機日常管理也可以切換到「物料」登記。' : '點格子可以入庫、盤點、調撥或轉換品況。水位條只算良品；銷售、贈品只會從「良品」扣。其他品況的長條以同一張表最多的一格為滿格。'}</p></div>`;
+}
+/** 新增品況（後台）：回傳新品況的 id */
+async function addCondFlow() {
+  const name = await promptText('新增品況', '品況名稱', '例：展示品、待維修、包裝受損');
+  if (!name) return null;
+  if (condsOf(A.d.settings).some(c => c.name === name)) { toast('已經有這個品況', 'err'); return null; }
+  try { await act(() => api('apiSaveSettings', { conds: [...condsOf(A.d.settings), { id: '', name }] }), `已新增品況「${name}」`); } catch (e) { return null; }
+  const nc = condsOf(A.d.settings).find(c => c.name === name);
+  return nc ? nc.id : null;
 }
 /** 各倉儲 × 品項的安全庫存與目標水位 */
 function levelsDialog(kind) {
