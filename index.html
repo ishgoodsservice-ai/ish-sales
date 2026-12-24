@@ -6,7 +6,7 @@
 <title>-ish銷售系統終端</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#D8D5CB">
 <meta name="apple-mobile-web-app-title" content="-ish銷售系統終端">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAACHUlEQVR42u2UTUhUURTH/+e+9+Z75tEYgQuRMIxqURQUumhhxARBkEQEEUnRFy2CIIkwKojZSIVQBEMQRCsRXBQFA60K0VaVFUESZoFBpG8+G9+8c08LJ6hp0llkbuasLvfcy+9/zv/eQyKCpQyFJY4GoAFoAOoCiID5r1mtF75NyzoqtIZod3zMuXqqolSksmCGiBTz2evndGamslMXQDPYA3sQAQGklB034qvmmwUiKAWvDMMAkcyVSs8ek+UDAMOoCTD/IP5yTouTPM3TH/1bu6AURHTmW/ZmH3+eVDE7drZfRWwVW5G7k5wbSQe2746evAQiEC1UQe72ZefKMaevxx0fA1G4+6h/247v6UEAICoMpbyJN023HlhrN7kvRhAI8ddps6XNPj9QGEqVP7wFUZXt1RX4NnbofBbMxspmANa6zdBcevoI7IFUoGNn6cnw7IVDga69wcR+nZlRdlNw1wEKhs01GyTnLN4if2fiN5OJyPKRacEwAZit7fGBYffVaP5uvzf5Lnr8IiBSyJI/CC01bTBrmCwABMqASPHh/fLr597U+/y9a/7OhPtytJQetHtvmC1tUswDqDwhpSQ3C69cv8kCEIj4yydYvtCew97UhLV+S7j7iOSdXCpprm6P9PRK2Y0cPEOhKIDQvhNGc+u8Vf/1o5mL5JmBnwqUAikwgwARKANEYK60nhlKVclf9lHRADQADcC/iR8BgOLMYzyyDgAAAABJRU5ErkJggg==">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -49,8 +49,8 @@ const SHEETS = {
                heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細','Email','統一編號','公司抬頭','活動ID'] },
   items:     { name: '訂單明細', cols: ['time','orderId','productId','productName','kind','qty','listPrice','amount','sessionId','staffName','locationId','status'],
                heads: ['時間','訂單編號','品項ID','品項','類型','數量','原價','實收金額','場次ID','銷售人員','出貨位置ID','狀態'] },
-  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent','op','dest','partner','docId','eventId','cond','cat'],
-               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值','原數量','修改者','修改時間','回覆','急件','日常操作','去向／來源','對象','單號','活動ID','品況','原因分類'] },
+  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent','op','dest','partner','docId','eventId','cond','cat','ship'],
+               heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值','原數量','修改者','修改時間','回覆','急件','日常操作','去向／來源','對象','單號','活動ID','品況','原因分類','出貨單'] },
   payments:  { name: '綠界付款', cols: ['time','tradeNo','orderId','amount','status','rtnCode','rtnMsg','ecpayTradeNo','paymentType','paymentDate','simulate'],
                heads: ['建立時間','綠界訂單編號','訂單編號','金額','狀態','RtnCode','RtnMsg','綠界交易編號','付款方式','付款時間','模擬付款'] },
   coupons:   { name: '活動折扣券', cols: ['id','name','amount','maxPerOrder','active','note','sort','createdAt','eventId'], heads: ['ID','名稱','面額','每筆上限（0＝不限）','啟用','說明','排序','建立時間','活動ID'] },
@@ -66,6 +66,7 @@ const DEFAULTS = {
   appName: '-ish',
   announcement: '',
   accent: '#E74118',
+  palette: { preset: 'warm', grid: true, light: { bg: '#D8D5CB', ink: '#35332C' }, dark: { bg: '#22211D', ink: '#DAD4BE' } },
   eventName: '',
   eventNote: '',
   totalTarget: 0,
@@ -92,7 +93,7 @@ const DEFAULTS = {
   slpMethods: ['CreditCard', 'ApplePay'],
   transferName: '轉帳',
   transferAccounts: [],
-  theme: 'dark',
+  theme: 'light',
   logoColorDark: '',
   logoColorLight: '',
   custPays: ['現金', '轉帳', '綠界掃碼'],
@@ -115,6 +116,7 @@ const DEFAULTS = {
     { cat: '其他', name: '其他' },
   ],
   conds: [{ id: '', name: '良品' }, { id: 'nobox', name: '無包裝' }, { id: 'damaged', name: '破損／瑕疵' }],
+  ship: { sender: '-ish（生青概念股份有限公司）', unit: '隻', auto: ['銷售'], terms: ['請於收到商品後 5 個工作天內，直接回覆出貨通知信確認數量與外觀。', '如有短少或損壞，請在回信中寫明品項、數量並附上照片，我們會盡快處理。', '收到商品後 5 個工作天內未回覆，將視為已收到上列商品，數量與外觀無誤。', '黃銅會隨時間自然氧化變色，屬材質特性，不視為瑕疵。', '本單為商品點交依據，結算依雙方合作約定與每月核對結果辦理。'] },
   mconds: [{ id: '', name: '良品' }, { id: 'mdamaged', name: '破損' }, { id: 'mdamp', name: '受潮／髒污' }],
   levels: {},
 };
@@ -127,7 +129,7 @@ const MODES_ = ['sale', 'daily'];
 /** 不需登入：後台登入畫面需要的設定 */
 function apiPublicConfig() {
   const imgs = imageMap_(), st = settings_();
-  return { appName: st.appName, logo: imgs.logo || '', accent: st.accent };
+  return { appName: st.appName, logo: imgs.logo || '', accent: st.accent, palette: st.palette };
 }
 
 function setup(email) {
@@ -184,7 +186,7 @@ function setupVGhouseTemplate(email) {
 function apiLoginInfo() {
   const imgs = imageMap_(), st = settings_();
   return {
-    settings: { appName: st.appName, logo: imgs.logo || '', accent: st.accent, theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight },
+    settings: { appName: st.appName, logo: imgs.logo || '', accent: st.accent, palette: st.palette, theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight },
     staff: staffOut_().filter(function (u) { return u.active; }).map(function (u) { return { id: u.id, name: u.name, bound: !!u.uid && u.uid !== myUid_(), mine: !!u.uid && u.uid === myUid_() }; }),
   };
 }
@@ -227,7 +229,7 @@ function apiBootstrap(sid, device) {
     settings: settingsOut_(imgs),
     products: read_('products').filter(function (p) { return isTrue_(p.active); }).map(function (p) { return productOut_(p, imgs); }).sort(bySort_),
     supplies: materialsOut_().filter(function (m) { return m.active; }),
-    locations: locationsOut_(),
+    locations: locationsOut_(), shipTo: shipToOut_(),
     stock: stockMap_(), stockX: stockCondMap_(),
     bundles: bundlesOut_().filter(function (b) { return b.active; }),
     coupons: evCoupons_(ev),
@@ -241,8 +243,8 @@ function apiSummary(sid) {
   const acc = staff_(sid);
   const st = settings_();
   const ev = curEvent_();
-  return { summary: summary_(acc), stock: stockMap_(), stockX: stockCondMap_(), theme: st.theme, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight,
-    event: ev, modes: staffModes_(acc), locations: locationsOut_(), supplies: materialsOut_().filter(function (m) { return m.active; }), inReasons: reasonsOf_(st, 'in'), outReasons: reasonsOf_(st, 'out'), conds: condsOf_(st), mconds: mcondsOf_(st), levels: st.levels || {},
+  return { summary: summary_(acc), stock: stockMap_(), stockX: stockCondMap_(), theme: st.theme, palette: st.palette, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight,
+    event: ev, modes: staffModes_(acc), locations: locationsOut_(), shipTo: shipToOut_(), supplies: materialsOut_().filter(function (m) { return m.active; }), inReasons: reasonsOf_(st, 'in'), outReasons: reasonsOf_(st, 'out'), conds: condsOf_(st), mconds: mcondsOf_(st), levels: st.levels || {},
     coupons: evCoupons_(ev), giveaways: evGiveaways_(ev).filter(function (g) { return g.active; }),
     live: { prEnabled: st.prEnabled, prNeedTo: st.prNeedTo, prReasons: st.prReasons, staffEdit: st.staffEdit } };
 }
@@ -543,7 +545,7 @@ function apiAdminData() {
     me: { email: me },
     settings: settingsOut_(imgs),
     products: read_('products').map(function (p) { return productOut_(p, imgs); }).sort(bySort_),
-    supplies: materialsOut_(),
+    supplies: materialsOut_(), shipments: shipmentsOut_(),
     locations: locationsOut_(),
     stock: stockMap_(), stockX: stockCondMap_(),
     events: eventsOut_(),
@@ -590,12 +592,17 @@ function apiSaveSettings(s) {
   Object.keys(DEFAULTS).forEach(function (k) { if (s[k] !== undefined) cur[k] = s[k]; });
   if (s.transferAccounts !== undefined) cur.transferAccounts = cleanAccounts_(s.transferAccounts);
   cur.transferName = String(cur.transferName || '轉帳').trim() || '轉帳';
-  if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'dark';
+  if (['dark', 'light', 'auto'].indexOf(cur.theme) < 0) cur.theme = 'light';
   cur.slpMethods = (Array.isArray(cur.slpMethods) ? cur.slpMethods : []).filter(function (x) { return SLP_METHODS_.indexOf(x) >= 0; });
   if (!cur.slpMethods.length) cur.slpMethods = ['CreditCard'];
   cur.slpName = String(cur.slpName || '').trim() || 'SHOPLINE Payments';
   cur.custPays = (Array.isArray(cur.custPays) ? cur.custPays : []).map(function (x) { return String(x).trim(); }).filter(String);
   cur.prReasons = (Array.isArray(cur.prReasons) ? cur.prReasons : String(cur.prReasons || '').split(/[,，、\n]/)).map(function (x) { return String(x).trim().slice(0, 20); }).filter(String).slice(0, 12);
+  (function () { // 配色：底色＋文字色（淺色、深色畫面各一組）
+    const P = cur.palette || {}, D = DEFAULTS.palette, hx = function (v, d) { return /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toUpperCase() : d; };
+    cur.palette = { preset: ['warm', 'cool', 'paper', 'white', 'custom'].indexOf(P.preset) >= 0 ? P.preset : 'warm', grid: P.grid !== false,
+      light: { bg: hx((P.light || {}).bg, D.light.bg), ink: hx((P.light || {}).ink, D.light.ink) }, dark: { bg: hx((P.dark || {}).bg, D.dark.bg), ink: hx((P.dark || {}).ink, D.dark.ink) } };
+  })();
   ['logoColorDark', 'logoColorLight'].forEach(function (k) { var v = String(cur[k] || ''); cur[k] = v === 'accent' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''; });
   ['inReasons', 'outReasons'].forEach(function (k) {
     const seen = {};
@@ -617,6 +624,12 @@ function apiSaveSettings(s) {
     });
     return out.slice(0, 10);
   };
+  if (s.ship !== undefined) {
+    const x = s.ship || {};
+    cur.ship = { sender: String(x.sender || '').trim().slice(0, 60) || DEFAULTS.ship.sender, unit: String(x.unit || '').trim().slice(0, 4) || '件',
+      auto: (Array.isArray(x.auto) ? x.auto : []).map(function (v) { return String(v).trim().slice(0, 20); }).filter(String).slice(0, 20),
+      terms: (Array.isArray(x.terms) ? x.terms : String(x.terms || '').split('\n')).map(function (v) { return String(v).trim().slice(0, 200); }).filter(String).slice(0, 12) };
+  }
   if (s.conds !== undefined) cur.conds = sanConds_(s.conds, condsOf_(settings_()), false);
   if (s.mconds !== undefined) cur.mconds = sanConds_(s.mconds, mcondsOf_(settings_()), true);
   if (s.levels !== undefined) {
@@ -1725,6 +1738,15 @@ function stockOp_(op, who, staffId) {
     const now = new Date();
     const docId = { in: 'IN', out: 'OUT', move: 'MV', count: 'CT', conv: 'CV', asm: 'AS', dis: 'DS' }[type] + '-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
     const meta = { op: type, docId: docId, staffId: staffId, staffName: who, note: note, partner: partner, cond: cond };
+    let shipNo = '';
+    if (op.ship && (type === 'out' || type === 'move')) {
+      if (isMat) throw new Error('出貨單只用在商品');
+      const sh = shipClean_(op.ship);
+      shipNo = sh.no = nextShipNo_(now);
+      sh.date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+      meta.ship = JSON.stringify(sh);
+      if (!meta.partner) meta.partner = sh.receiver.slice(0, 60);
+    }
     const W = '（' + who + '）', P = partner ? '／' + partner : '';
     let changes = [];
     const K = function (l) { return l.kit ? '［' + l.kit + '］' : ''; };
@@ -1769,8 +1791,69 @@ function stockOp_(op, who, staffId) {
       changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), cond: cond, set: l.qty, reason: '盤點' + CN + W, ref: '日常', meta: meta }; });
     }
     applyStock_(changes);
-    return { docId: docId, stock: stockMap_(), stockX: stockCondMap_() };
+    return { docId: docId, shipNo: shipNo, stock: stockMap_(), stockX: stockCondMap_() };
   } finally { lock.releaseLock(); }
+}
+/* ---- 出貨單：出庫（或調撥到寄賣點）時一起建立，記在那筆作業的異動紀錄上 ---- */
+const SHIP_MODES_ = ['寄售', '買斷', '其他'];
+function shipClean_(x) {
+  x = x || {};
+  const receiver = String(x.receiver || '').trim().slice(0, 60);
+  if (!receiver) throw new Error('請填寫收貨方');
+  const notes = {}; Object.keys(x.notes || {}).forEach(function (k) { const v = String(x.notes[k] || '').trim().slice(0, 60); if (v) notes[k] = v; });
+  return { receiver: receiver, address: String(x.address || '').trim().slice(0, 120), mode: SHIP_MODES_.indexOf(x.mode) >= 0 ? x.mode : '其他',
+           modeNote: String(x.modeNote || '').trim().slice(0, 30), carrier: String(x.carrier || '').trim().slice(0, 20), tracking: String(x.tracking || '').trim().slice(0, 40),
+           contact: String(x.contact || '').trim().slice(0, 40), notes: notes, remark: String(x.remark || '').trim().slice(0, 200) };
+}
+function shipOf_(l) { if (!l.ship) return null; try { return JSON.parse(String(l.ship)); } catch (e) { return null; } }
+function nextShipNo_(now) {
+  const pre = 'SH-' + Utilities.formatDate(now, TZ, 'yyyyMMdd') + '-';
+  let max = 0;
+  read_('stockLog').forEach(function (l) { const sh = shipOf_(l); if (sh && String(sh.no).indexOf(pre) === 0) max = Math.max(max, parseInt(String(sh.no).slice(pre.length), 10) || 0); });
+  return pre + ('0' + (max + 1)).slice(-2);
+}
+/** 所有出貨單（新的在前） */
+function shipmentsOut_() {
+  const by = {}, list = [], pmap = indexBy_(read_('products'), 'id');
+  read_('stockLog').forEach(function (l) {
+    const sh = shipOf_(l); if (!sh || !l.docId) return;
+    let d = by[l.docId];
+    if (!d) { d = by[l.docId] = Object.assign({}, sh, { docId: String(l.docId), op: String(l.op || ''), time: ms_(l.time), status: '正常', staffName: String(l.staffName || ''), dest: String(l.dest || ''), locationName: '', toName: '', lines: [] }); list.push(d); }
+    if (l.status === '作廢') d.status = '作廢';
+    const delta = l.status === '作廢' && l.origDelta !== '' && l.origDelta != null ? num_(l.origDelta) : num_(l.delta);
+    if (d.op === 'move' && delta > 0) { d.toName = String(l.locationName); return; }
+    d.locationName = String(l.locationName);
+    const p = pmap[l.productId];
+    d.lines.push({ productId: String(l.productId), name: p ? String(p.name) + (p.spec ? '｜' + p.spec : '') : String(l.productName), cond: String(l.cond || ''), qty: Math.abs(delta), unit: p ? String(p.unit || '') : '' });
+  });
+  list.forEach(function (d) { d.total = d.lines.reduce(function (a, x) { return a + x.qty; }, 0); });
+  return list.sort(function (a, b) { return a.no < b.no ? 1 : a.no > b.no ? -1 : b.time - a.time; });
+}
+function apiShipments() { admin_(); return shipmentsOut_(); }
+/** 修改出貨單內容（單號、品項數量不變；數量請改庫存紀錄） */
+function apiUpdateShipment(docId, x) {
+  admin_();
+  const rows = read_('stockLog').filter(function (l) { return String(l.docId) === String(docId) && shipOf_(l); });
+  if (!rows.length) throw new Error('找不到這張出貨單');
+  const old = shipOf_(rows[0]), sh = shipClean_(x);
+  sh.no = old.no;
+  sh.date = /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) ? String(x.date) : old.date;
+  const v = JSON.stringify(sh);
+  rows.forEach(function (r) { r.ship = v; if (String(r.partner || '') === String(old.receiver || '')) r.partner = sh.receiver.slice(0, 60); update_('stockLog', r); });
+  return shipmentsOut_().filter(function (d) { return d.docId === String(docId); })[0];
+}
+/** 手機可以看自己登記的出貨單 */
+function apiMyShipment(sid, docId) {
+  const acc = staff_(sid);
+  const d = shipmentsOut_().filter(function (x) { return x.docId === String(docId); })[0];
+  if (!d) throw new Error('找不到這張出貨單');
+  return d;
+}
+/** 常用收貨方（帶出地址與合作方式） */
+function shipToOut_() {
+  const seen = {}, out = [];
+  shipmentsOut_().forEach(function (d) { if (seen[d.receiver]) return; seen[d.receiver] = 1; out.push({ receiver: d.receiver, address: d.address, mode: d.mode, contact: d.contact || '' }); });
+  return out.slice(0, 40);
 }
 /** 把庫存異動依單號整理成一筆一筆的作業 */
 function opDocs_(filter, limit) {
@@ -1781,7 +1864,7 @@ function opDocs_(filter, limit) {
     if (!d) {
       d = by[l.docId] = { docId: String(l.docId), op: String(l.op), time: ms_(l.time), dest: String(l.dest || ''), partner: String(l.partner || ''), note: String(l.note || ''),
                           staffId: String(l.staffId || ''), staffName: String(l.staffName || ''), status: '正常', lines: [], locationId: '', locationName: '', toId: '', toName: '',
-                          cond: String(l.cond || ''), cat: String(l.cat || '') };
+                          cond: String(l.cond || ''), cat: String(l.cat || ''), shipNo: shipOf_(l) ? shipOf_(l).no : '' };
       list.push(d);
     }
     if (l.status === '作廢') d.status = '作廢';
@@ -2208,6 +2291,33 @@ textarea.inp{min-height:96px;resize:vertical;line-height:1.5}
 .step button:disabled{opacity:.3}
 .step span{min-width:40px;display:grid;place-items:center;border-inline:1px solid var(--line2);font-weight:500}
 
+/* 出貨單（列印用：白底黑字） */
+#shipPrint{display:none}
+.shipwrap{background:#fff;border:1px solid var(--line2);overflow:auto}
+.shipdoc{background:#fff;color:#111;font:14px/1.6 'Inter Tight','Noto Sans TC',system-ui,sans-serif;padding:40px 44px;max-width:794px;margin:0 auto;letter-spacing:0;text-transform:none}
+.shipdoc .sd-brand{font:700 34px/1.1 'Inter Tight',sans-serif;letter-spacing:-.02em}
+.shipdoc .sd-t{display:flex;align-items:baseline;gap:14px;font-weight:700;font-size:25px;padding:2px 0 12px;border-bottom:1.5px solid #111}
+.shipdoc .sd-t small{font:700 15px 'Inter Tight',sans-serif;color:#555;letter-spacing:.01em}
+.shipdoc .sd-t em{margin-left:auto;font-style:normal;font-size:14px;color:#C0260F;border:1.5px solid #C0260F;padding:2px 10px}
+.shipdoc .sd-kv{display:grid;grid-template-columns:190px minmax(0,1fr);column-gap:12px;margin-top:10px}
+.shipdoc .sk{font-weight:700;padding:14px 0 6px}
+.shipdoc .sv{padding:14px 8px 6px;border-bottom:1px solid #BDBDBD;min-height:44px}
+.shipdoc .sd-sub{color:#555}
+.shipdoc .sd-ck{margin-right:26px;white-space:nowrap}
+.shipdoc .sd-h{font-weight:700;margin:18px 0 8px}
+.shipdoc .sd-tb{width:100%;border-collapse:collapse;border:1.5px solid #9A9A9A}
+.shipdoc .sd-tb th{background:#EDEDED;text-align:left;font-weight:700;padding:18px 12px;border:1px solid #9A9A9A}
+.shipdoc .sd-tb td{padding:18px 12px;border:1px solid #9A9A9A;height:58px}
+.shipdoc .sd-tb .c{text-align:center}
+.shipdoc .sd-terms{margin:0;padding-left:22px;line-height:1.9}
+@media print{
+  @page{size:A4;margin:12mm}
+  body.printing>*:not(#shipPrint){display:none!important}
+  body.printing{background:#fff!important}
+  body.printing #shipPrint{display:block!important}
+  body.printing .shipdoc{padding:0;max-width:none}
+}
+
 /* logo */
 .logo{display:block;height:var(--lh,18px);width:auto}
 
@@ -2564,6 +2674,17 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .phonebox .scr .tile,.phonebox .scr .who{pointer-events:none}
 .phonebox .scr .m-h{position:static}
 .lcrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.pals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.pal{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line2);background:var(--surf);text-align:left;font:500 12px var(--mono);letter-spacing:.06em;color:var(--ink)}
+.pal:hover{border-color:var(--ink)}.pal.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.pal.on b::before{content:'■ ';color:var(--ac)}
+.pal .pq{width:100%;aspect-ratio:5/3;position:relative;display:block;outline:1px solid rgba(0,0,0,.12)}
+.pal .pq i{position:absolute;left:12%;top:22%;width:34%;height:12%}.pal .pq i+i{left:56%;top:62%;width:30%}
+.pcrow{display:grid;grid-template-columns:84px repeat(2,minmax(0,1fr));gap:10px;align-items:center;margin-top:10px}
+.pcrow>span{font-size:13px;color:var(--ink2)}
+.pcrow label{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);background:var(--surf);padding:6px 8px;font:12px var(--mono);cursor:pointer}
+.pcrow input[type=color]{width:30px;height:22px;border:0;padding:0;background:none}
+@media (max-width:700px){.pals{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .lcrow>span{width:72px;font-size:13px;color:var(--ink2)}
 .lcrow .chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .lcrow .chip i{width:12px;height:12px;border:1px solid var(--line2);display:inline-block}
@@ -2655,6 +2776,124 @@ body.phone.dark .qrbig, body.phone.dark .qrbox, body.phone.dark .tq .qrbig{borde
 body.phone.dark .logo-w[data-d]>i, .phonebox .scr.dark .logo-w[data-d]>i{display:block;background:var(--lcd)}
 body.phone:not(.dark) .logo-w[data-l]>i, .phonebox .scr:not(.dark) .logo-w[data-l]>i{display:block;background:var(--lcl)}
 body.phone.dark .logo-w[data-d]>img, .phonebox .scr.dark .logo-w[data-d]>img, body.phone:not(.dark) .logo-w[data-l]>img, .phonebox .scr:not(.dark) .logo-w[data-l]>img{opacity:0}
+
+/* =====================================================================
+   2.1 風格：暖灰終端機（參考：規格表、報價面板、NieR 選單、Bitsafe 海報）
+   暖灰底＋細格線、淺色面板、等寬大寫標籤、深色選取列、方塊進度條；品牌橘只當重點色
+   ===================================================================== */
+:root{
+  --bg:#D8D5CB;--surf:#ECEAE3;--soft:#E2DFD6;--tile:#CFCBBF;--line:#C2BEB1;--line2:#A6A193;
+  --ink:#35332C;--ink2:#68645A;--ink3:#938E80;--on-ink:#ECE9DF;--hdr:rgba(216,213,203,.94);
+  --ok:#3E6E45;--red:#B8361A;--amb:#9A6410;--edit:#F1E9CF;
+  --grid:rgba(53,51,44,.055);
+}
+body.phone.dark, .phonebox .scr.dark{
+  --bg:#22211D;--surf:#2C2B26;--soft:#2A2924;--tile:#363530;--line:#3D3B34;--line2:#55524A;
+  --ink:#DAD4BE;--ink2:#A49F8B;--ink3:#78745F;--on-ink:#22211D;--hdr:rgba(34,33,29,.94);
+  --ok:#8DBE8A;--red:#F07A5C;--amb:#E0A64B;--edit:#3A3524;--grid:rgba(218,212,190,.045);
+}
+html,body{background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px;background-attachment:fixed}
+body.printing{background-image:none}
+/* 等寬大寫：按鈕、標籤、分頁、表頭 */
+.btn,.chip,.seg button,.nav,.tabbar button,.opbtn span,.evtabs button,.modesw button,.cartbtn,.who,.tag{font-family:var(--mono)}
+.btn,.seg button,.chip{letter-spacing:.04em}
+.btn{min-height:42px;border-color:var(--ink);background:transparent;text-transform:uppercase;font-weight:500;font-size:13px}
+.btn:hover{background:var(--ink);color:var(--on-ink)}
+.btn.pri{background:var(--ink);color:var(--on-ink)}.btn.pri:hover{opacity:1;background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.line{border-color:var(--line2)}.btn.line:hover{border-color:var(--ink)}
+.btn.ghost:hover{background:transparent;color:var(--ink);border-color:var(--ink)}
+.btn.danger{border-color:var(--red);color:var(--red)}.btn.danger:hover{background:var(--red);color:#fff}
+.btn.sm{min-height:30px;font-size:12px}
+.btn.medit{opacity:.45;border-color:transparent;text-transform:none}.btn.medit:hover{background:transparent;color:var(--ink);opacity:1;border-color:var(--line2)}
+.chip{background:var(--surf);border-color:var(--line2);font-size:13px;min-height:38px}
+.chip:hover{border-color:var(--ink)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.seg button{background:var(--surf);font-size:12.5px}
+.seg button.on{background:var(--ink);color:var(--on-ink)}
+.inp{background:var(--surf);border-color:var(--line2)}
+.inp:focus{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ac)}
+.lab,.field>span,.spec>span:first-child,.day>summary{letter-spacing:.1em}
+.tag::before{border-radius:0;width:6px;height:6px}
+.sw,.sw::after{border-radius:0}
+.sw.on{background:var(--ac);border-color:var(--ac)}.sw.on::after{background:#fff}
+/* 方塊進度條（■■■□□） */
+.bar{height:3px;background:var(--line)}
+.bar.thick{height:12px;background:repeating-linear-gradient(90deg,var(--line) 0 10px,transparent 10px 13px)}
+.bar.thick i{-webkit-mask:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 13px);mask:repeating-linear-gradient(90deg,#000 0 10px,transparent 10px 13px)}
+.lvl{background:var(--surf);box-shadow:inset 0 0 0 1px var(--line2)}
+/* 面板：淺色卡片＋深色標題列（NieR） */
+.dlg{background:var(--surf)}
+.dlg-h{background:var(--ink);color:var(--on-ink);border-bottom:0;padding:14px 20px}
+.dlg-h h3{font:500 15px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.dlg-h h3::before{content:'■';margin-right:10px;color:var(--ac);font-size:11px;vertical-align:2px}
+.dlg-h .x{background:transparent;border-color:rgba(236,233,223,.45);color:var(--on-ink)}
+.dlg-h .x:hover{background:var(--on-ink);color:var(--ink)}
+.dlg-f{background:var(--soft);border-top:1px solid var(--line2)}
+.ov{background:rgba(53,51,44,.32);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#toast{font-family:var(--mono);letter-spacing:.04em;border-left:4px solid var(--ac)}
+/* 裝飾：標題下方的點點線 */
+.dots{height:6px;background:radial-gradient(circle,var(--ink3) 1px,transparent 1.6px) 0 50%/9px 6px repeat-x;opacity:.7}
+/* ===== 手機 ===== */
+.m-h{border-bottom:1px solid var(--ink)}
+.hero h1{font-weight:500;letter-spacing:-.03em}
+.hero .top .lab::before{content:'▪ ';color:var(--ac)}
+.hero .ann{background:var(--surf);border:1px solid var(--line2);border-left:3px solid var(--ac);padding:10px 12px}
+.stats{background:var(--surf);border-top:1px solid var(--ink);border-bottom:1px solid var(--line2);margin:0 18px;border-left:1px solid var(--line2);border-right:1px solid var(--line2)}
+.stat:first-child{border-left:0}
+.modesw{border:1px solid var(--ink);background:var(--surf)}
+.modesw button{text-transform:uppercase;letter-spacing:.06em;font-size:13px}
+.modesw button.on{background:var(--ink);color:var(--on-ink)}
+.opbtn{background:var(--surf);border-color:var(--line2);position:relative}
+.opbtn:hover,.opbtn:active{border-color:var(--ink);background:var(--ink);color:var(--on-ink)}
+.opbtn:hover span,.opbtn:active span{color:var(--on-ink)}
+.opbtn b::before{content:'■';font-size:9px;color:var(--ac);margin-right:8px;vertical-align:3px}
+.opbtn span{font-size:11.5px;letter-spacing:.04em}
+.ph{background:var(--tile);box-shadow:inset 0 0 0 1px var(--line)}
+.t-n{font-weight:500}
+.badge{font-family:var(--mono)}
+.gift,.bund,.pend{background:var(--surf)}
+.srow,.cline,.ord,.mat,.fbi,.linkrow,.togrow{border-bottom-style:dashed;border-bottom-color:var(--line2)}
+.sec h2::before,.csec::before{content:'';display:inline-block;width:8px;height:8px;background:var(--ink);margin-right:10px;vertical-align:3px}
+.csec{border-bottom-color:var(--ink)}
+.cartbtn{background:var(--ink);font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;font-size:13.5px}
+.cartbtn .cnt{background:var(--ac);color:#fff}
+.tabbar{background:var(--surf);border-top:1px solid var(--ink)}
+.tabbar button{text-transform:uppercase;letter-spacing:.06em;font-size:10.5px}
+.tabbar button.on{background:var(--ink);color:var(--on-ink)}
+.tabbar button.on::before{top:0;left:0;right:0;height:3px}
+.empty{background:var(--surf)}
+/* ===== 後台 ===== */
+.a-side{background:var(--surf);border-right:1px solid var(--ink)}
+.nav{text-transform:uppercase;letter-spacing:.08em;font-size:12.5px;min-height:38px;margin:1px 0}
+.nav::before{width:7px;height:7px;border:1px solid var(--line2)}
+.nav:hover{background:var(--soft)}
+.nav.on{background:var(--ink);color:var(--on-ink);font-weight:500}
+.nav.on::before{background:var(--ac);border-color:var(--ac)}
+.a-side .me{border-top:1px dashed var(--line2);font-family:var(--mono);font-size:11.5px}
+.a-head{border-bottom:0;position:relative;padding-bottom:30px}
+.a-head::after{content:'';position:absolute;left:0;right:0;bottom:0;height:6px;background:radial-gradient(circle,var(--ink3) 1px,transparent 1.6px) 0 50%/9px 6px repeat-x;border-top:1px solid var(--ink);padding-top:0}
+.a-head h1{font-weight:500;letter-spacing:-.04em}
+.crumb.lab::before,.crumb::before{content:'▪ ';color:var(--ac)}
+.box{background:var(--surf);border:1px solid var(--line2);padding:20px 22px 22px;margin-bottom:28px}
+.box>h3{font:500 14px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding-bottom:12px}
+.box>h3::before{content:'';width:8px;height:8px;background:var(--ink);flex:none;align-self:center;margin-right:2px}
+.box .box{background:transparent;border:0;padding:0}
+.kpis{background:var(--surf);border:1px solid var(--line2);border-top:1px solid var(--ink)}
+.kpi:first-child{padding-left:20px}
+.t th{font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;font-weight:500;font-size:11px}
+.t td{border-bottom-style:dashed}
+.t tbody tr:hover td{background:rgba(53,51,44,.04)}
+.lcard{background:var(--bg);border-color:var(--line2)}
+.lcard .big{font-family:var(--sans)}
+.lvcell:hover{border-color:var(--ink);background:var(--bg)}
+.evtabs{border-bottom:1px solid var(--ink)}
+.evtabs button.on{background:var(--ink);color:var(--on-ink)}
+.claimal{background:var(--surf)}
+.note{border-left-color:var(--ac);background:var(--soft);padding:8px 12px}
+.drop,.imgbox{background:var(--soft)}
+.a-side .logo{margin-bottom:30px}
+.shipt td{vertical-align:top}
+.shipbox{margin-top:18px;border:1px solid var(--ink);padding:4px 14px 10px;background:var(--surf)}
 </style>
 </head>
 <body>
@@ -2708,6 +2947,41 @@ const logoHTML = (st, h = 18, plain) => {
 };
 document.documentElement.style.setProperty('--lm', `url('${LOGO}')`);
 const setAccent = c => { if (/^#[0-9a-f]{6}$/i.test(c || '')) document.documentElement.style.setProperty('--ac', c); };
+/* ---- 配色：只選底色＋文字色，面板、線條、次要文字的深淺自動算 ---- */
+const PALETTES = {
+  warm: { name: '暖灰', light: { bg: '#D8D5CB', ink: '#35332C' }, dark: { bg: '#22211D', ink: '#DAD4BE' } },
+  cool: { name: '冷灰', light: { bg: '#D3D6D8', ink: '#2A2E32' }, dark: { bg: '#1C1F22', ink: '#D2D7DB' } },
+  paper: { name: '米白', light: { bg: '#F1EEE6', ink: '#1F1E1B' }, dark: { bg: '#1B1A18', ink: '#EFEBE1' } },
+  white: { name: '純白', light: { bg: '#FFFFFF', ink: '#111111' }, dark: { bg: '#121212', ink: '#F2F2F2' } },
+};
+const DEF_PAL = { preset: 'warm', grid: true, light: PALETTES.warm.light, dark: PALETTES.warm.dark };
+const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, t) => '#' + hexRGB(a).map((v, i) => Math.round(v + (hexRGB(b)[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+const rgba = (h, a) => `rgba(${hexRGB(h).join(',')},${a})`;
+const lumOf = h => { const [r, g, b] = hexRGB(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+function palOf(p) { p = p || {}; const ok = h => /^#[0-9a-f]{6}$/i.test(h || ''); const pre = PALETTES[p.preset];
+  const pick = m => pre ? pre[m] : { bg: ok((p[m] || {}).bg) ? p[m].bg : DEF_PAL[m].bg, ink: ok((p[m] || {}).ink) ? p[m].ink : DEF_PAL[m].ink };
+  return { preset: p.preset || 'warm', grid: p.grid !== false, light: pick('light'), dark: pick('dark') }; }
+/** 由底色＋文字色算出整組顏色變數 */
+function palVars(c, grid) {
+  const bg = c.bg, ink = c.ink, light = lumOf(bg) > lumOf(ink);
+  const v = light
+    ? { bg, ink, surf: mixHex(bg, '#FFFFFF', .5), soft: mixHex(bg, '#FFFFFF', .22), tile: mixHex(bg, ink, .07), line: mixHex(bg, ink, .17), line2: mixHex(bg, ink, .33), ink2: mixHex(ink, bg, .33), ink3: mixHex(ink, bg, .5) }
+    : { bg, ink, surf: mixHex(bg, ink, .055), soft: mixHex(bg, ink, .035), tile: mixHex(bg, ink, .1), line: mixHex(bg, ink, .13), line2: mixHex(bg, ink, .26), ink2: mixHex(ink, bg, .3), ink3: mixHex(ink, bg, .5) };
+  v['on-ink'] = light ? v.surf : bg; v.hdr = rgba(bg, .94); v.grid = grid ? rgba(ink, light ? .055 : .045) : 'transparent';
+  v.edit = light ? mixHex(v.surf, '#F2C94C', .25) : mixHex(bg, '#E0A64B', .18);
+  return v;
+}
+const varsCSS = v => Object.entries(v).map(([k, x]) => `--${k}:${x}`).join(';');
+/** 套用到整個頁面（手機、後台、付款頁） */
+function applyPalette(p) {
+  const P = palOf(p); let el = document.getElementById('palvars');
+  if (!el) { el = document.createElement('style'); el.id = 'palvars'; document.head.appendChild(el); }
+  el.textContent = `:root{${varsCSS(palVars(P.light, P.grid))}}body.phone.dark{${varsCSS(palVars(P.dark, P.grid))}}`;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', document.body.classList.contains('dark') ? P.dark.bg : P.light.bg);
+  return P;
+}
+try { applyPalette((store.get('lastSettings') || {}).palette); } catch (e) {}
 const I = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square">${d}</svg>`;
 const ICON = {
   sell: I('<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/>'),
@@ -2940,6 +3214,64 @@ const isSKit = p => !!p && p.kit === 'stock' && (p.parts || []).length > 0;
 const kitAvail = (p, lid, stock) => Math.max(0, Math.min(...p.parts.map(x => Math.floor(Math.max(0, (stock[x.id] || {})[lid] || 0) / x.qty))));
 const partsTxt = (p, list) => (p.parts || []).map(x => `${((list || []).find(y => y.id === x.id) || { name: '（已刪除）' }).name} ×${x.qty}`).join('、');
 const KIT_TXT = { stock: '組合・先組好', virtual: '組合・用時扣' };
+/* ---- 出貨單 ---- */
+const SHIP_MODES = ['寄售', '買斷', '其他'];
+const SHIP_CARRIERS = ['順豐', '黑貓宅急便', '新竹物流', '中華郵政', '7-11 交貨便', '親送／自取'];
+const shipSet = st => Object.assign({ sender: '-ish', unit: '件', auto: ['銷售'], terms: [] }, (st && st.ship) || {});
+const shipAutoFor = (st, dest, cat) => { const a = shipSet(st).auto || []; return a.includes(dest) || a.includes(cat); };
+const shipModeFor = dest => dest === '寄賣' ? '寄售' : dest === '批發' ? '買斷' : '其他';
+function shipDocHTML(sh, st) {
+  const S = shipSet(st), units = [...new Set(sh.lines.map(l => l.unit).filter(Boolean))], u = units.length === 1 ? units[0] : S.unit;
+  const [y, mo, da] = String(sh.date || '').split('-');
+  const rows = sh.lines.map(l => ({ n: l.name + (l.cond ? '（' + l.cond + '）' : ''), q: l.qty, note: (sh.notes || {})[l.productId] || '' }));
+  while (rows.length < 3) rows.push({ n: '', q: '', note: '' });
+  const kv = (k, v) => `<div class="sk">${esc(k)}</div><div class="sv">${v}</div>`;
+  return `<div class="shipdoc">
+    <div class="sd-brand">-ish</div><div class="sd-t">商品出貨單<small>SHIPMENT NOTE</small>${sh.status === '作廢' ? '<em>已作廢</em>' : ''}</div>
+    <div class="sd-kv">${kv('出貨單號', esc(sh.no))}${kv('出貨日期', y ? `${y} 年　${+mo} 月　${+da} 日` : '')}${kv('出貨方', esc(S.sender))}${kv('收貨方', esc(sh.receiver) + (sh.contact ? `　<span class="sd-sub">${esc(sh.contact)}</span>` : ''))}
+      ${kv('收貨地址', esc(sh.address || ''))}${kv('合作方式', SHIP_MODES.map(m => `<span class="sd-ck">${sh.mode === m ? '■' : '□'} ${m === '其他' ? '其他：' + (sh.mode === '其他' ? esc(sh.modeNote || '') : '') : m}</span>`).join(''))}${kv('物流 / 單號', esc([sh.carrier, sh.tracking].filter(Boolean).join(' ')))}</div>
+    <div class="sd-h">出貨明細</div>
+    <table class="sd-tb"><thead><tr><th>品項</th><th class="c" style="width:22%">數量（${esc(u)}）</th><th style="width:30%">備註</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(r.n)}</td><td class="c">${r.q === '' ? '' : fmtN(r.q)}</td><td>${esc(r.note)}</td></tr>`).join('')}
+      <tr class="sum"><td>合計</td><td class="c">${fmtN(sh.total)}</td><td>${esc(sh.remark || '')}</td></tr></tbody></table>
+    ${(S.terms || []).length ? `<div class="sd-h">驗收說明</div><ol class="sd-terms">${S.terms.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
+  </div>`;
+}
+function printShip(sh, st) {
+  let el = document.getElementById('shipPrint'); if (!el) { el = document.createElement('div'); el.id = 'shipPrint'; document.body.appendChild(el); }
+  el.innerHTML = shipDocHTML(sh, st);
+  const t0 = document.title; document.title = sh.no + ' ' + sh.receiver;
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); document.title = t0; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); setTimeout(() => { window.print(); setTimeout(done, 1500); }, 60);
+}
+/** 看出貨單：預覽、列印／存成 PDF；後台可以編輯 */
+function shipView(sh, st, onEdit) {
+  const m = modal({ title: `出貨單 ${sh.no}`, wide: true,
+    body: `<div class="shipwrap">${shipDocHTML(sh, st)}</div><p class="lab" style="margin-top:12px;text-transform:none">按「列印／存成 PDF」，在列印畫面選「儲存為 PDF」就能存檔或寄給對方。</p>`,
+    foot: `${onEdit ? '<button class="btn line" id="she">編輯</button>' : ''}<span class="sp"></span><button class="btn line" data-close>關閉</button><button class="btn pri" id="shp">列印／存成 PDF</button>` });
+  $('#shp', m).onclick = () => printShip(sh, st);
+  const e = $('#she', m); if (e) e.onclick = () => { m.close(); onEdit(sh); };
+  return m;
+}
+/** 出貨單欄位（手機出庫、後台新增出貨、後台編輯共用） */
+function shipFieldsHTML(f, shipTo) {
+  return `<datalist id="shipto">${(shipTo || []).map(x => `<option value="${esc(x.receiver)}">`).join('')}</datalist>
+    <label class="field"><span>收貨方</span><input class="inp" data-sf="receiver" list="shipto" value="${esc(f.receiver)}" placeholder="例：All good objects"></label>
+    <label class="field"><span>收貨地址（選填）</span><input class="inp" data-sf="address" value="${esc(f.address)}" placeholder="例：高雄市鼓山區明誠四路 286 號 17 樓"></label>
+    <label class="field"><span>聯絡人／電話（選填）</span><input class="inp" data-sf="contact" value="${esc(f.contact || '')}" placeholder="例：王小姐 0912-345-678"></label>
+    <div class="lbl lab">合作方式</div><div class="chips" data-sfk="mode">${SHIP_MODES.map(x => `<button type="button" class="chip ${f.mode === x ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
+    ${f.mode === '其他' ? `<input class="inp" data-sf="modeNote" value="${esc(f.modeNote || '')}" placeholder="其他：例：網店訂單、樣品借用" style="margin-top:8px">` : ''}
+    <div class="lbl lab">物流</div><div class="chips" data-sfk="carrier">${SHIP_CARRIERS.map(x => `<button type="button" class="chip ${f.carrier === x ? 'on' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
+    <div class="two" style="margin-top:8px"><input class="inp" data-sf="carrier" value="${esc(f.carrier || '')}" placeholder="物流（可自己打）"><input class="inp" data-sf="tracking" value="${esc(f.tracking || '')}" placeholder="物流單號（選填，之後可補）"></div>`;
+}
+function bindShipFields(box, f, shipTo, redraw) {
+  $$('[data-sf]', box).forEach(i => i.oninput = () => { f[i.dataset.sf] = i.value; });
+  const r = $('[data-sf="receiver"]', box);
+  if (r) r.onchange = () => { const x = (shipTo || []).find(y => y.receiver === r.value.trim()); if (x) { f.address = f.address || x.address || ''; f.contact = f.contact || x.contact || ''; if (x.mode) f.mode = x.mode; redraw(); } };
+  $$('[data-sfk]', box).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => { f[g.dataset.sfk] = b.dataset.v; redraw(); }));
+}
+const shipPayload = f => ({ receiver: f.receiver, address: f.address, contact: f.contact, mode: f.mode, modeNote: f.modeNote, carrier: f.carrier, tracking: f.tracking });
 const reasonsOf = (st, t) => { const k = t === 'in' ? 'inReasons' : 'outReasons'; return st && Array.isArray(st[k]) ? st[k] : []; };
 const groupCat = list => { const g = []; list.forEach(r => { let x = g.find(y => y[0] === r.cat); if (!x) g.push(x = [r.cat, []]); x[1].push(r); }); return g; };
 const xQty = (stockX, pid, lid, c) => ((((stockX || {})[pid] || {})[lid] || {})[c]) || 0;
@@ -3023,7 +3355,7 @@ function applyTheme(t) {
   if (t) store.set('lastTheme', t); else t = curTheme();
   const dark = isDarkTheme(t);
   document.body.classList.toggle('dark', dark);
-  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#121212' : '#ffffff');
+  const P = palOf((store.get('lastSettings') || {}).palette), m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? P.dark.bg : P.light.bg);
 }
 function startSell() {
   document.body.classList.add('phone');
@@ -3044,8 +3376,9 @@ async function pickName(msg) {
   let info;
   try { info = await api('apiLoginInfo'); } catch (e) { return errorScreen(e); }
   setAccent(info.settings.accent);
-  if (info.settings.theme) applyTheme(info.settings.theme);
   store.set('lastSettings', info.settings);
+  applyPalette(info.settings.palette);
+  if (info.settings.theme) applyTheme(info.settings.theme);
   app.innerHTML = `<div class="m" style="padding:calc(28px + env(safe-area-inset-top)) 18px 40px">
     ${logoHTML(info.settings, 20)}
     <p class="lab" style="margin:56px 0 10px">銷售登入</p>
@@ -3064,9 +3397,10 @@ async function bootSell() {
   try { M.data = await api('apiBootstrap', M.sid, deviceName()); } catch (e) { if (e.handled) return; return errorScreen(e); }
   setUrlStaff(M.sid);
   const d = M.data, st = d.settings;
-  store.set('lastSettings', { appName: st.appName, logo: st.logo, accent: st.accent, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight });
+  store.set('lastSettings', { appName: st.appName, logo: st.logo, accent: st.accent, palette: st.palette, logoColorDark: st.logoColorDark, logoColorLight: st.logoColorLight });
   setAccent(st.accent);
-  applyTheme(st.theme || 'dark');
+  applyPalette(st.palette);
+  applyTheme(st.theme || 'light');
   M.user = d.user;
   const pick = (v, list) => list.includes(v) ? v : list[0] || '';
   M.payment = pick(store.get('payment'), payOptions(st));
@@ -4148,10 +4482,11 @@ async function refreshSummary(force) {
     // 管理者開始／結束活動、修改權限或倉儲時，重新載入
     const evId = r.event ? r.event.id : null, wasId = M.data.event ? M.data.event.id : null;
     if ('event' in r && (evId !== wasId || JSON.stringify(r.modes) !== JSON.stringify(M.user.modes))) { if (!M.cart.length) { bootSell(); return; } }
-    if (r.locations) M.data.locations = r.locations; if (r.stockX) M.data.stockX = r.stockX; if (r.supplies) M.data.supplies = r.supplies;
+    if (r.locations) M.data.locations = r.locations; if (r.stockX) M.data.stockX = r.stockX; if (r.supplies) M.data.supplies = r.supplies; if (r.shipTo) M.data.shipTo = r.shipTo;
     ['inReasons', 'outReasons', 'conds', 'levels'].forEach(k => { if (r[k]) M.data.settings[k] = r[k]; });
     M.data.summary = r.summary; M.data.stock = r.stock; if (r.coupons) M.data.coupons = r.coupons; if (r.giveaways) M.data.giveaways = r.giveaways; if (r.live) Object.assign(M.data.settings, r.live);
     const ms = M.data.settings; if (r.theme && r.theme !== ms.theme) { ms.theme = r.theme; applyTheme(r.theme); }
+    if (r.palette && JSON.stringify(r.palette) !== JSON.stringify(ms.palette)) { ms.palette = r.palette; store.set('lastSettings', { ...store.get('lastSettings', {}), palette: r.palette }); applyPalette(r.palette); applyTheme(); }
     if ('logoColorDark' in r && (r.logoColorDark !== ms.logoColorDark || r.logoColorLight !== ms.logoColorLight)) { ms.logoColorDark = r.logoColorDark; ms.logoColorLight = r.logoColorLight; store.set('lastSettings', { ...store.get('lastSettings', {}), logoColorDark: ms.logoColorDark, logoColorLight: ms.logoColorLight }); if (!document.querySelector('.ov')) { renderSell(); return; } }
     renderPending(); if (!document.querySelector('.ov')) { if (M.tab === 'sell') renderHome(); else if (M.tab === 'inv') renderInv(); } } catch (e) {}
 }
@@ -4269,12 +4604,22 @@ function renderInv() {
 
 /* ---- 入庫／出庫／調撥／盤點／品況轉換 ---- */
 function opSheet(type) {
+  if (!M.data.shipTo) M.data.shipTo = [];
   const d = M.data, st = d.settings, locs = actLocs(), isM = M.dKind === 'm', cs = condsK(st, isM), multi = cs.length > 1, all = dItems();
   const isKitOp = type === 'asm' || type === 'dis';
   if (!locs.length) return toast('還沒有倉儲，請管理者到後台新增', 'err');
   const consigns = locs.filter(l => l.type === 'consign');
   const inR = reasonsOf(st, 'in'), outR = reasonsOf(st, 'out');
   const f = { loc: locs.some(l => l.id === M.dLoc) ? M.dLoc : locs[0].id, to: '', q: {}, src: '', dest: '', partner: '', note: '', cons: '', cond: '', toCond: '' };
+  const sh = { on: false, touched: false, receiver: '', address: '', contact: '', mode: '其他', modeNote: '', carrier: '', tracking: '' };
+  const canShip = () => type === 'out' && !isM && f.dest;
+  const shipSync = () => { // 依出庫原因決定要不要產生出貨單、預設合作方式
+    if (!canShip()) { sh.on = false; return; }
+    const r = reasonsOf(st, 'out').find(x => x.name === f.dest) || {};
+    if (!sh.touched) sh.on = shipAutoFor(st, f.dest, r.cat);
+    sh.mode = shipModeFor(f.dest);
+    if (asMove() && !sh.receiver) sh.receiver = locName(f.cons);
+  };
   if (type === 'in') { const prod = locs.find(l => l.type === 'production'); if (prod && !locs.some(l => l.id === M.dLoc && l.type !== 'event')) f.loc = prod.id; }
   if (type === 'move') f.to = (locs.find(l => l.id !== f.loc) || {}).id || '';
   if (type === 'conv') f.toCond = (cs.find(c => c.id) || {}).id || '';
@@ -4305,7 +4650,9 @@ function opSheet(type) {
       ${type === 'out' ? `<div class="lbl lab">從哪個倉儲出庫</div>${locChips('loc')}<div class="lbl lab">出庫原因</div>${reasonChips('dest', outR)}
         ${f.dest === '寄賣' && consigns.length ? `<div class="lbl lab">寄賣到</div><div class="chips" data-fk="cons">${consigns.map(l => `<button class="chip ${f.cons === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">追蹤庫存</span></button>`).join('')}<button class="chip ${f.cons === '_' ? 'on' : ''}" data-v="_">其他（只記出庫）</button></div>
           <p class="note" style="margin-top:8px">${asMove() ? `會從「${esc(locName(f.loc))}」調撥到「${esc(locName(f.cons))}」，之後可以在這個寄賣點查剩多少。` : '只記錄出庫，不追蹤寄賣店剩多少。'}</p>` : ''}
-        ${!asMove() ? `<div class="lbl lab">對象（選填）</div><input class="inp" data-pf="partner" value="${esc(f.partner)}" placeholder="${f.dest === '網店出貨' ? '例：SHOPLINE 訂單編號' : ['批發', '寄賣'].includes(f.dest) ? '例：店家名稱' : '例：送給誰、損壞原因'}">` : ''}` : ''}
+        ${!asMove() && !sh.on ? `<div class="lbl lab">對象（選填）</div><input class="inp" data-pf="partner" value="${esc(f.partner)}" placeholder="${f.dest === '網店出貨' ? '例：SHOPLINE 訂單編號' : ['批發', '寄賣'].includes(f.dest) ? '例：店家名稱' : '例：送給誰、損壞原因'}">` : ''}
+        ${canShip() ? `<div class="shipbox"><div class="togrow" style="border-top:0"><div>產生出貨單<small>單號自動編排（例：SH-20261222-01），所有出貨單都會記在後台「出貨單」</small></div><button type="button" class="sw ${sh.on ? 'on' : ''}" id="shsw"></button></div>
+          ${sh.on ? `<div id="shf">${shipFieldsHTML(sh, d.shipTo)}</div>` : ''}</div>` : ''}` : ''}
       ${type === 'move' ? `<div class="lbl lab">從</div>${locChips('loc')}<div class="lbl lab">調撥到</div>${locChips('to', f.loc)}` : ''}
       ${type === 'count' ? `<div class="lbl lab">盤點哪個倉儲</div>${locChips('loc')}` : ''}
       ${isKitOp ? `<div class="seg" style="margin:4px 0 6px"><button data-kt="asm" class="${type === 'asm' ? 'on' : ''}">組裝（零件 → 一組）</button><button data-kt="dis" class="${type === 'dis' ? 'on' : ''}">拆組（一組 → 零件）</button></div><div class="lbl lab">倉儲</div>${locChips('loc')}
@@ -4322,18 +4669,22 @@ function opSheet(type) {
       <div class="lbl lab">備註（選填）</div><input class="inp" data-pf="note" value="${esc(f.note)}" placeholder="例：外箱有損、等工廠補件">
       ${over.length ? `<p class="note" style="color:var(--red)">${over.map(x => esc(pname(x.p))).join('、')} 超過「${esc(locName(f.loc))}」目前${type === 'asm' ? '零件夠組的數量' : '的' + esc(CNM(f.cond)) + '數量'}，記錄後會變成負數。</p>` : ''}`;
     const go = $('#opgo', m);
-    go.disabled = busy || !ls.length || (type === 'in' && !f.src) || (type === 'out' && !f.dest) || (type === 'move' && !f.to) || (type === 'conv' && (f.toCond === f.cond)) || (f.dest === '寄賣' && consigns.length && !f.cons);
+    go.disabled = busy || !ls.length || (sh.on && !sh.receiver.trim()) || (type === 'in' && !f.src) || (type === 'out' && !f.dest) || (type === 'move' && !f.to) || (type === 'conv' && (f.toCond === f.cond)) || (f.dest === '寄賣' && consigns.length && !f.cons);
     const tt = isKitOp ? (type === 'asm' ? '組裝' : '拆組') : title;
     go.textContent = ls.length ? `確認${tt}（${type === 'count' ? ls.length + ' 項' : fmtN(n) + ' ' + uN}）` : `確認${tt}`;
     $$('[data-lk]', m).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => { f[g.dataset.lk] = b.dataset.v; if (type === 'move' && f.to === f.loc) f.to = (locs.find(l => l.id !== f.loc) || {}).id || ''; draw(); }));
     $$('[data-fk]', m).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => {
       f[g.dataset.fk] = b.dataset.v;
       if (g.dataset.fk === 'dest' && f.dest !== '寄賣') f.cons = '';
+      if (g.dataset.fk === 'cons' && asMove()) sh.receiver = locName(f.cons);
+      if (g.dataset.fk === 'dest' || g.dataset.fk === 'cons') shipSync();
       if (g.dataset.fk === 'cond' && type === 'conv' && f.toCond === f.cond) f.toCond = (cs.find(c => c.id !== f.cond) || {}).id || '';
       draw();
     }));
     $$('[data-oq]', m).forEach(b => b.onclick = () => { const id = b.dataset.oq, c = f.q[id] === undefined || f.q[id] === '' ? (type === 'count' ? qtyC(id, f.loc, f.cond) : 0) : Number(f.q[id]); f.q[id] = Math.max(0, c + +b.dataset.d); draw(); });
     $$('[data-kt]', m).forEach(b => b.onclick = () => setType(b.dataset.kt));
+    const ssw = $('#shsw', m); if (ssw) ssw.onclick = () => { sh.on = !sh.on; sh.touched = true; draw(); };
+    const shf = $('#shf', m); if (shf) { bindShipFields(shf, sh, d.shipTo, draw); $$('[data-sf]', shf).forEach(i => i.addEventListener('input', () => { const g = $('#opgo', m); g.disabled = busy || !lines().length || !sh.receiver.trim(); })); }
     $$('[data-oi]', m).forEach(i => { i.onchange = () => { const v = i.value.replace(/[^\d]/g, ''); f.q[i.dataset.oi] = v === '' ? '' : Number(v); draw(); }; });
     $$('[data-pf]', m).forEach(i => i.oninput = () => { f[i.dataset.pf] = i.value; });
   };
@@ -4347,16 +4698,19 @@ function opSheet(type) {
       : type === 'count' ? `盤點「${locName(f.loc)}」${CN}，庫存會改成點到的數量` : type === 'conv' ? `「${locName(f.loc)}」：${cn} → ${CNM(f.toCond)}`
       : isKitOp ? `${type === 'asm' ? '組裝' : '拆組'}「${locName(f.loc)}」\n零件：${Object.entries((() => { const nd = {}; ls.forEach(x => x.p.parts.forEach(pt => { nd[pt.id] = (nd[pt.id] || 0) + pt.qty * Number(x.v); })); return nd; })()).map(([id, q]) => sup(id).name + (type === 'asm' ? ' −' : ' +') + q).join('、')}`
       : asMove() ? `寄賣：「${locName(f.loc)}」→「${locName(f.cons)}」${CN}` : `從「${locName(f.loc)}」出庫${CN}· 原因：${f.dest}`;
-    if (!await confirmBox(`確認${ttl}？`, head + (f.partner && !asMove() ? '\n對象：' + f.partner : '') + '\n\n' + desc, `確認${ttl}`)) return;
+    const shTxt = sh.on && canShip() ? `\n出貨單：${sh.receiver}（${sh.mode}${sh.mode === '其他' && sh.modeNote ? '：' + sh.modeNote : ''}）${sh.carrier ? '・' + sh.carrier + ' ' + sh.tracking : ''}` : '';
+    if (!await confirmBox(`確認${ttl}？`, head + (f.partner && !asMove() && !sh.on ? '\n對象：' + f.partner : '') + shTxt + '\n\n' + desc, `確認${ttl}`)) return;
     busy = true; draw();
     const op = asMove() ? { type: 'move', locationId: f.loc, toLocationId: f.cons, cond: f.cond, note: ['寄賣', f.note].filter(Boolean).join('：') }
       : { type, locationId: f.loc, toLocationId: f.to, source: f.src, dest: f.dest, partner: f.partner, note: f.note, cond: isKitOp ? '' : f.cond, toCond: f.toCond };
     op.lines = ls.map(x => ({ productId: x.p.id, qty: Number(x.v) }));
+    if (sh.on && canShip()) op.ship = shipPayload(sh);
     try {
       const r = await api('apiStockOp', M.sid, op);
       M.data.stock = r.stock; M.data.stockX = r.stockX; M.myOps = null;
       if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
-      toast(asMove() ? `已調撥到「${locName(f.cons)}」` : `已${ttl}`); m.close();
+      toast((asMove() ? `已調撥到「${locName(f.cons)}」` : `已${ttl}`) + (r.shipNo ? `・出貨單 ${r.shipNo}` : '')); m.close();
+      if (r.shipNo) { if (!d.shipTo.some(x => x.receiver === sh.receiver)) d.shipTo.unshift({ receiver: sh.receiver, address: sh.address, mode: sh.mode, contact: sh.contact }); api('apiMyShipment', M.sid, r.docId).then(x => shipView(x, st)).catch(() => {}); }
       if (M.mode === 'daily') { M.dLoc = f.loc; M.tab === 'ops' ? renderOps() : renderInv(); }
     } catch (e) { busy = false; if (!e.handled) toast(isNetErr(e) ? '網路不穩，沒有記錄成功，請稍後再試' : e.message, 'err'); if (document.body.contains(m)) draw(); }
   };
@@ -4379,7 +4733,9 @@ async function renderOps() {
               ${x.op === 'conv' ? `<div class="lab" style="margin-top:4px;text-transform:none">${esc(x.dest)}</div>` : ''}
               ${x.lines.map(l => `<div class="it">${esc(l.productName)}<span class="amt n">${x.op === 'count' ? '點到 ' + fmtN(l.qty) + ' ' + esc(uOf(l.productId)) + (l.delta ? `（${l.delta > 0 ? '+' : ''}${fmtN(l.delta)}）` : '（相符）') : x.op === 'asm' || x.op === 'dis' ? (l.delta > 0 ? '+' : '−') + fmtN(l.qty) + ' ' + esc(uOf(l.productId)) : '× ' + fmtN(l.qty) + ' ' + esc(uOf(l.productId))}</span></div>`).join('')}
               ${x.note ? `<div class="lab" style="margin-top:4px;text-transform:none">${esc(x.note)}</div>` : ''}
+              ${x.shipNo ? `<div class="row" style="margin-top:10px"><button class="btn sm line" data-shv="${esc(x.docId)}">出貨單 ${esc(x.shipNo)}</button></div>` : ''}
               ${x.status !== '作廢' && k === today ? `<div class="row" style="margin-top:10px"><button class="btn sm danger" data-vop="${esc(x.docId)}">作廢</button></div>` : ''}</div>`; }).join('')}</details>`).join('')}</div>`;
+    $$('[data-shv]', mm).forEach(b => b.onclick = async () => { try { shipView(await api('apiMyShipment', M.sid, b.dataset.shv), st); } catch (e) { if (!e.handled) toast(e.message, 'err'); } });
     $$('[data-vop]', mm).forEach(b => b.onclick = async () => {
       const x = list.find(y => y.docId === b.dataset.vop);
       if (!await confirmBox('作廢這筆紀錄？', `${(OP_INFO[x.op] || [''])[0]} ${x.lines.map(l => l.productName + ' × ' + l.qty).join('、')}\n作廢後庫存會改回去，紀錄會保留「已作廢」。`, '作廢', true)) return;
@@ -4518,7 +4874,7 @@ async function startPay(key) {
   centerScreen('<div class="spin"></div>');
   let info;
   try { info = await api('apiPayInfo', key); } catch (e) { return errorScreen(e, '無法付款'); }
-  setAccent(info.accent);
+  setAccent(info.accent); applyPalette(info.palette);
   renderPayPage(app, info, key);
 }
 function renderPayPage(root, info, key) {
@@ -4555,7 +4911,7 @@ function renderPayPage(root, info, key) {
  * 後台：用 Google 帳號辨識，管理者名單內才能進入
  * ============================================================ */
 const A = { view: store.get('aview', 'dash'), ev: '', evOpen: '', evTab: 'ov', evf: '', range: 'all', prange: 'event', staff: '', sess: '*', q: '', conf: '', setf: '', prod: '' };
-const VIEWS = [['dash', '總覽'], ['orders', '訂單'], ['products', '商品與組合'], ['stock', '庫存與倉儲'], ['event', '活動'], ['people', '人員與權限'], ['appset', '銷售 App'], ['materials', '簡介資料'], ['system', '系統']];
+const VIEWS = [['dash', '總覽'], ['orders', '訂單'], ['products', '商品與組合'], ['stock', '庫存與倉儲'], ['ship', '出貨單'], ['event', '活動'], ['people', '人員與權限'], ['appset', '銷售 App'], ['materials', '簡介資料'], ['system', '系統']];
 
 /* 後台登入：Firebase「使用 Google 帳號登入」（登入狀態會記住，直到按「登出」） */
 async function adminLogin(msg = '') {
@@ -4629,8 +4985,8 @@ async function loadAdmin() {
   A.full = await api('apiAdminData');
   A.d = adminLens(A.full);
   fbCheckNew(A.d.feedback || []);
-  setAccent(A.d.settings.accent);
-  store.set('lastSettings', { appName: A.d.settings.appName, logo: A.d.settings.logo, accent: A.d.settings.accent });
+  setAccent(A.d.settings.accent); applyPalette(A.d.settings.palette);
+  store.set('lastSettings', { appName: A.d.settings.appName, logo: A.d.settings.logo, accent: A.d.settings.accent, palette: A.d.settings.palette });
   renderAdmin();
 }
 async function act(fn, okMsg) {
@@ -4658,7 +5014,7 @@ function renderAdmin() {
   $$('.nav[data-v]').forEach(b => b.onclick = () => { menu(false); A.view = b.dataset.v; A.evOpen = ''; store.set('aview', A.view); renderAdmin(); window.scrollTo(0, 0); });
   $('#hamb').onclick = () => menu(!$('#aside').classList.contains('open'));
   document.documentElement.classList.remove('mlock');
-  ({ dash: vDash, orders: vOrders, products: vProducts, stock: vStock, event: vEvent, people: vPeople, appset: vAppSet, materials: vMaterials, system: vSystem }[A.view] || vDash)();
+  ({ dash: vDash, orders: vOrders, products: vProducts, stock: vStock, ship: vShip, event: vEvent, people: vPeople, appset: vAppSet, materials: vMaterials, system: vSystem }[A.view] || vDash)();
   if (A.evCtx) bindEvHead();
   window.scrollTo(0, y);
 }
@@ -4841,7 +5197,7 @@ function drawDaily(rows, today) {
     const step = Math.pow(10, Math.floor(Math.log10(max))), nice = Math.ceil(max / step) * step;
     const n = rows.length, bw = iw / n, w = Math.min(44, bw * 0.4);
     const y = v => Tp + ih - v / nice * ih;
-    svg.innerHTML = [0, .5, 1].map(f => `<line x1="${L}" x2="${W - R}" y1="${y(f * nice)}" y2="${y(f * nice)}" stroke="${f ? '#E7E7E7' : '#111'}"/><text x="${L - 10}" y="${y(f * nice) + 4}" text-anchor="end" font-size="11" fill="#A3A3A3" font-family="IBM Plex Mono">${fmtN(f * nice)}</text>`).join('')
+    svg.innerHTML = [0, .5, 1].map(f => `<line x1="${L}" x2="${W - R}" y1="${y(f * nice)}" y2="${y(f * nice)}" style="stroke:${f ? 'var(--line)' : 'var(--ink)'}"/><text x="${L - 10}" y="${y(f * nice) + 4}" text-anchor="end" font-size="11" style="fill:var(--ink3)" font-family="IBM Plex Mono">${fmtN(f * nice)}</text>`).join('')
       + rows.map((r, i) => { const cx = L + i * bw + bw / 2, h = r.units / nice * ih, fut = r.s.date > today;
         return `<rect x="${cx - w / 2}" y="${y(r.units)}" width="${w}" height="${Math.max(0, h)}" fill="${r.s.date === today ? ac : '#111'}"/>`
           + (r.s.target ? `<line x1="${cx - w / 2 - 10}" x2="${cx + w / 2 + 10}" y1="${y(r.s.target)}" y2="${y(r.s.target)}" stroke="#111" stroke-dasharray="3 3"/>` : '')
@@ -5144,6 +5500,122 @@ function locationEditor(l) {
   if (del) del.onclick = async () => { if (await confirmBox('刪除位置？', `「${l.name}」需要先清空庫存才能刪除。`, '刪除', true)) { try { await act(() => api('apiDeleteLocation', l.id), '已刪除'); m.close(); } catch (e) {} } };
 }
 
+/* ---- 出貨單（後台）：所有出貨單依單號排序，可以查看、列印、補物流單號、新增出貨 ---- */
+function vShip() {
+  const d = A.d, st = d.settings, S = shipSet(st), all = (A.full.shipments || []);
+  A.shf = A.shf || { q: '', s: 'ok', m: '' };
+  const months = [...new Set(all.map(x => String(x.date).slice(0, 7)))].sort().reverse();
+  const q = A.shf.q.trim().toLowerCase();
+  const list = all.filter(x => (A.shf.s === 'all' || (A.shf.s === 'void' ? x.status === '作廢' : x.status !== '作廢')) && (!A.shf.m || String(x.date).startsWith(A.shf.m))
+    && (!q || [x.no, x.receiver, x.address, x.tracking, x.carrier, ...x.lines.map(l => l.name)].join(' ').toLowerCase().includes(q)));
+  const tot = list.filter(x => x.status !== '作廢').reduce((a, x) => a + x.total, 0);
+  $('#am').innerHTML = head('出貨單', '出貨單', '出庫時選「產生出貨單」就會自動建立，單號依日期編排（SH-年月日-序號）。可以查看、列印／存成 PDF，也可以之後補上物流單號。', `<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn line" id="shx">導出 Excel</button><button class="btn pri" id="shn">＋ 新增出貨</button></div>`)
+    + `<div class="box"><h3>出貨紀錄<span class="sp"></span><span class="lab n">${fmtN(list.length)} 張・${fmtN(tot)} ${esc(S.unit)}</span></h3>
+      <div class="row" style="flex-wrap:wrap;gap:10px;margin:4px 0 14px"><div class="seg" id="shs"><button data-s="ok" class="${A.shf.s === 'ok' ? 'on' : ''}">有效</button><button data-s="void" class="${A.shf.s === 'void' ? 'on' : ''}">已作廢</button><button data-s="all" class="${A.shf.s === 'all' ? 'on' : ''}">全部</button></div>
+        <select class="inp" id="shm" style="width:auto;min-height:38px"><option value="">所有月份</option>${months.map(x => `<option value="${x}" ${A.shf.m === x ? 'selected' : ''}>${x.replace('-', ' 年 ')} 月</option>`).join('')}</select>
+        <input class="inp" id="shq" value="${esc(A.shf.q)}" placeholder="搜尋單號、收貨方、物流單號、品項" style="flex:1;min-width:220px;min-height:38px"></div>
+      <div class="scroll"><table class="t shipt"><thead><tr><th>出貨單號</th><th>出貨日期</th><th>收貨方</th><th>合作方式</th><th>出貨倉儲</th><th class="r">數量</th><th>物流 / 單號</th><th></th></tr></thead><tbody>
+      ${list.map(x => `<tr class="${x.status === '作廢' ? 'void' : ''}"><td class="n"><b style="font-weight:500">${esc(x.no)}</b>${x.status === '作廢' ? ' <span class="tag red">已作廢</span>' : ''}</td><td class="n">${esc(x.date)}</td>
+        <td>${esc(x.receiver)}${x.address ? `<br><span class="faint" style="font-size:12px">${esc(x.address)}</span>` : ''}</td><td>${esc(x.mode)}${x.mode === '其他' && x.modeNote ? '：' + esc(x.modeNote) : ''}</td>
+        <td>${esc(x.locationName)}${x.toName ? ' → ' + esc(x.toName) : ''}<br><span class="faint" style="font-size:12px">${esc(x.staffName)}</span></td><td class="r n">${fmtN(x.total)}</td>
+        <td>${x.carrier || x.tracking ? esc([x.carrier, x.tracking].filter(Boolean).join(' ')) : '<span class="tag amb">未填單號</span>'}</td>
+        <td class="r" style="white-space:nowrap"><button class="btn sm line" data-shv="${esc(x.docId)}">查看</button> <button class="btn sm ghost" data-she="${esc(x.docId)}">編輯</button></td></tr>`).join('') || `<tr><td colspan="8" class="faint" style="text-align:center;padding:40px">${all.length ? '沒有符合的出貨單' : '還沒有出貨單。手機或後台出庫時打開「產生出貨單」就會建立。'}</td></tr>`}
+      </tbody></table></div></div>
+    <div class="box"><h3>出貨單設定<span class="sp"></span></h3>
+      <div class="cols"><div><label class="field"><span>出貨方</span><input class="inp" id="ss1" value="${esc(S.sender)}"></label>
+        <label class="field"><span>數量單位（品項單位不一致時用）</span><input class="inp" id="ss2" value="${esc(S.unit)}" style="max-width:140px"></label>
+        <div class="lbl lab" style="margin-bottom:8px">這些出庫原因預設產生出貨單</div>
+        <div class="chips" id="ss3">${[...new Set(reasonsOf(st, 'out').map(r => r.cat))].map(c => `<button type="button" class="chip ${S.auto.includes(c) ? 'on' : ''}" data-v="${esc(c)}">${esc(c)}（整類）</button>`).join('')}${reasonsOf(st, 'out').map(r => `<button type="button" class="chip ${S.auto.includes(r.name) ? 'on' : ''}" data-v="${esc(r.name)}">${esc(r.name)}</button>`).join('')}</div>
+        <p class="lab" style="margin-top:8px;text-transform:none">手機出庫時還是可以自己打開或關掉。</p></div>
+      <div><label class="field"><span>驗收說明（一行一條，會自動編號）</span><textarea class="inp" id="ss4" style="min-height:220px">${esc(S.terms.join('\n'))}</textarea></label></div></div>
+      <div class="row"><button class="btn pri" id="sssave">儲存設定</button><button class="btn line" id="ssprev">預覽空白出貨單</button></div></div>`;
+  const find = id => all.find(x => x.docId === id);
+  $$('#shs button').forEach(b => b.onclick = () => { A.shf.s = b.dataset.s; vShip(); });
+  $('#shm').onchange = e => { A.shf.m = e.target.value; vShip(); };
+  let tq; $('#shq').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { A.shf.q = e.target.value; vShip(); const i = $('#shq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
+  $$('[data-shv]').forEach(b => b.onclick = () => shipView(find(b.dataset.shv), st, shipEditor));
+  $$('[data-she]').forEach(b => b.onclick = () => shipEditor(find(b.dataset.she)));
+  $('#shn').onclick = () => newShipment();
+  $('#shx').onclick = () => {
+    if (!list.length) return toast('沒有可以導出的出貨單', 'err');
+    const H = a => a.map(v => ({ v, s: 'h' }));
+    const sheets = [{ name: '出貨單', freeze: 1, rows: [H(['出貨單號', '出貨日期', '狀態', '收貨方', '聯絡人', '收貨地址', '合作方式', '物流', '物流單號', '出貨倉儲', '目的地', '數量合計', '品項明細', '登記人', '備註']),
+        ...list.slice().reverse().map(x => [x.no, x.date, x.status, x.receiver, x.contact || '', x.address, x.mode + (x.mode === '其他' && x.modeNote ? '：' + x.modeNote : ''), x.carrier, x.tracking, x.locationName, x.toName, x.total, x.lines.map(l => l.name + (l.cond ? '（' + l.cond + '）' : '') + ' ×' + l.qty).join('、'), x.staffName, x.remark || ''])] },
+      { name: '出貨明細', freeze: 1, rows: [H(['出貨單號', '出貨日期', '狀態', '收貨方', '合作方式', '品項', '數量', '品項備註']),
+        ...list.slice().reverse().flatMap(x => x.lines.map(l => [x.no, x.date, x.status, x.receiver, x.mode, l.name + (l.cond ? '（' + l.cond + '）' : ''), l.qty, (x.notes || {})[l.productId] || '']))] }];
+    const n = new Date(); downloadXlsx_(sheets, `-ish出貨單_${n.getFullYear()}${xp2_(n.getMonth() + 1)}${xp2_(n.getDate())}.xlsx`); toast(`已下載 ${list.length} 張出貨單`);
+  };
+  $$('#ss3 .chip').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  const curS = () => ({ sender: $('#ss1').value, unit: $('#ss2').value, auto: $$('#ss3 .chip.on').map(b => b.dataset.v), terms: $('#ss4').value.split('\n') });
+  $('#sssave').onclick = () => act(() => api('apiSaveSettings', { ship: curS() }), '已儲存出貨單設定');
+  $('#ssprev').onclick = () => { const t = Object.assign({}, st, { ship: Object.assign({}, S, curS(), { terms: curS().terms.map(x => x.trim()).filter(Boolean) }) }); shipView({ no: 'SH-' + dKey(Date.now()).replace(/-/g, '') + '-00', date: dKey(Date.now()), receiver: '（收貨方）', address: '', mode: '寄售', lines: [], total: 0, notes: {} }, t); };
+}
+function shipEditor(sh) {
+  const d = A.d, st = d.settings, f = Object.assign({ contact: '', modeNote: '', carrier: '', tracking: '', remark: '' }, sh, { notes: Object.assign({}, sh.notes || {}) });
+  const m = modal({ title: `編輯出貨單 ${sh.no}`, body: '<div id="sef"></div>', foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">儲存</button>` });
+  const draw = () => {
+    const box = $('#sef', m);
+    box.innerHTML = `<label class="field"><span>出貨日期</span><input class="inp" type="date" id="sdt" value="${esc(f.date)}"></label>${shipFieldsHTML(f, shipToAdmin())}
+      <div class="lbl lab" style="margin-top:12px">品項備註</div>${sh.lines.map(l => `<div class="kprow" style="grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)"><span>${esc(l.name)}${l.cond ? '（' + esc(l.cond) + '）' : ''}</span><span class="n r">× ${fmtN(l.qty)}</span><input class="inp" data-ln="${esc(l.productId)}" value="${esc(f.notes[l.productId] || '')}" placeholder="選填"></div>`).join('')}
+      <label class="field" style="margin-top:8px"><span>合計列備註（選填）</span><input class="inp" data-sf="remark" value="${esc(f.remark || '')}"></label>
+      <p class="note">單號與數量不能在這裡改；數量請到「庫存與倉儲 → 庫存異動紀錄」修改那筆出庫。</p>`;
+    bindShipFields(box, f, shipToAdmin(), draw);
+    $$('[data-ln]', box).forEach(i => i.oninput = () => { f.notes[i.dataset.ln] = i.value; });
+    $('#sdt', box).onchange = e => { f.date = e.target.value; };
+  };
+  draw();
+  $('#ok', m).onclick = async () => {
+    if (!String(f.receiver || '').trim()) return toast('請填寫收貨方', 'err');
+    try { await act(() => api('apiUpdateShipment', sh.docId, Object.assign(shipPayload(f), { date: f.date, notes: f.notes, remark: f.remark })), '已儲存出貨單'); m.close(); } catch (e) {}
+  };
+}
+const shipToAdmin = () => { const seen = {}; return (A.full.shipments || []).filter(x => !seen[x.receiver] && (seen[x.receiver] = 1)).map(x => ({ receiver: x.receiver, address: x.address, mode: x.mode, contact: x.contact || '' })); };
+/** 後台新增出貨：選倉儲、出庫原因（或寄賣點）、品項數量、出貨單欄位 */
+function newShipment() {
+  const d = A.d, st = d.settings, locs = d.locations.filter(l => l.active !== false), outR = reasonsOf(st, 'out'), consigns = locs.filter(l => l.type === 'consign');
+  if (!locs.length) return toast('還沒有倉儲', 'err');
+  const f = { loc: (locs.find(l => l.type === 'warehouse') || locs[0]).id, dest: (outR.find(r => r.name === '寄賣') || outR.find(r => r.cat === '銷售') || outR[0]).name, cons: '', q: {}, note: '' };
+  const sh = { receiver: '', address: '', contact: '', mode: shipModeFor(f.dest), modeNote: '', carrier: '', tracking: '' };
+  const prods = d.products.filter(p => p.active), qOf = p => (d.stock[p.id] || {})[f.loc] || 0;
+  const m = modal({ title: '新增出貨', wide: true, body: '<div id="nsf"></div>', foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">出庫並產生出貨單</button>` });
+  const draw = () => {
+    const box = $('#nsf', m), toCons = f.dest === '寄賣' && f.cons;
+    box.innerHTML = `<div class="cols"><div>
+      <div class="lbl lab">從哪個倉儲出貨</div><div class="chips" data-k="loc">${locs.map(l => `<button type="button" class="chip ${f.loc === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}</button>`).join('')}</div>
+      <div class="lbl lab">出庫原因</div><div class="chips" data-k="dest">${outR.map(r => `<button type="button" class="chip ${f.dest === r.name ? 'on' : ''}" data-v="${esc(r.name)}">${esc(r.name)}</button>`).join('')}</div>
+      ${f.dest === '寄賣' && consigns.length ? `<div class="lbl lab">寄賣到</div><div class="chips" data-k="cons">${consigns.map(l => `<button type="button" class="chip ${f.cons === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}（追蹤庫存）</button>`).join('')}<button type="button" class="chip ${!f.cons ? 'on' : ''}" data-v="">其他（只記出庫）</button></div>` : ''}
+      <div class="lbl lab">品項與數量（良品）</div>
+      ${prods.map(p => `<div class="kprow" style="grid-template-columns:minmax(0,1fr) 110px"><span>${esc(pname(p))}<span class="kparts">現有 ${fmtN(qOf(p))} ${esc(unitOf(st, p))}</span></span><input class="inp n" type="number" min="0" data-q="${esc(p.id)}" value="${esc(f.q[p.id] || '')}" placeholder="0"></div>`).join('')}
+      <label class="field" style="margin-top:8px"><span>備註（選填）</span><input class="inp" id="nsn" value="${esc(f.note)}"></label>
+      ${toCons ? `<p class="note">會從「${esc(locNameA(f.loc))}」調撥到寄賣點「${esc(locNameA(f.cons))}」。</p>` : ''}</div>
+      <div><div class="lbl lab" style="margin-top:0">出貨單</div>${shipFieldsHTML(sh, shipToAdmin())}</div></div>`;
+    $$('[data-k]', box).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => {
+      f[g.dataset.k] = b.dataset.v;
+      if (g.dataset.k === 'dest') { sh.mode = shipModeFor(f.dest); if (f.dest !== '寄賣') f.cons = ''; }
+      if (g.dataset.k === 'cons' && f.cons && !sh.receiver) sh.receiver = locNameA(f.cons);
+      draw();
+    }));
+    $$('[data-q]', box).forEach(i => i.oninput = () => { f.q[i.dataset.q] = i.value; });
+    $('#nsn', box).oninput = e => { f.note = e.target.value; };
+    bindShipFields(box, sh, shipToAdmin(), draw);
+  };
+  draw();
+  $('#ok', m).onclick = async () => {
+    const lines = prods.map(p => ({ productId: p.id, qty: Math.round(Number(f.q[p.id]) || 0) })).filter(x => x.qty > 0);
+    if (!lines.length) return toast('請輸入出貨數量', 'err');
+    if (!sh.receiver.trim()) return toast('請填寫收貨方', 'err');
+    const over = lines.filter(x => x.qty > ((d.stock[x.productId] || {})[f.loc] || 0));
+    if (over.length && !await confirmBox('超過庫存', `${over.map(x => pname(d.products.find(p => p.id === x.productId))).join('、')} 超過「${locNameA(f.loc)}」目前的良品數量，出庫後會變成負數。`, '仍要出庫')) return;
+    const toCons = f.dest === '寄賣' && f.cons;
+    const op = toCons ? { type: 'move', locationId: f.loc, toLocationId: f.cons, note: ['寄賣', f.note].filter(Boolean).join('：') } : { type: 'out', locationId: f.loc, dest: f.dest, note: f.note };
+    op.lines = lines; op.ship = shipPayload(sh);
+    try {
+      let r; await act(async () => { r = await api('apiAdminStockOp', op); return r; }, '已出庫並產生出貨單');
+      m.close();
+      const x = (A.full.shipments || []).find(y => y.docId === r.docId); if (x) shipView(x, A.d.settings, shipEditor);
+    } catch (e) {}
+  };
+}
 /* ---- 物料（包裝、提袋、緩衝材等商品以外的東西） ---- */
 function materialEditor(x) {
   const isNew = !x; x = x || { name: '', spec: '', unit: '個', category: '', safety: '', cost: '', note: '', active: true, kit: '', parts: [] };
@@ -5791,8 +6263,10 @@ function vAppSet() {
             <div class="swatches">${SW.map(c => `<button class="swatch ${c.toLowerCase() === String(dr.accent).toLowerCase() ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" id="cc" value="${esc(dr.accent)}" style="width:40px;height:30px;border:0;background:none;padding:0;margin-left:6px"></div>
           </div>
         </div>
+        <div class="lab" style="margin:20px 0 8px">配色（底色與文字，手機與後台一起套用）</div>
+        <div id="palbox"></div>
         <div class="lab" style="margin:20px 0 8px">畫面模式（所有店員手機）</div>
-        <div class="seg" id="thm">${[['dark', '深色'], ['light', '淺色'], ['auto', '跟隨手機']].map(([k, t]) => `<button type="button" data-t="${k}" class="${(dr.theme || 'dark') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <div class="seg" id="thm">${[['dark', '深色'], ['light', '淺色'], ['auto', '跟隨手機']].map(([k, t]) => `<button type="button" data-t="${k}" class="${(dr.theme || 'light') === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <p class="note" style="margin-top:8px">「跟隨手機」會依每支手機自己的深色／淺色設定切換。客人的付款頁不受影響。</p>
         <div class="lab" style="margin:20px 0 8px">Logo 顏色</div>
         ${[['logoColorDark', '深色畫面'], ['logoColorLight', '淺色畫面']].map(([k, t]) => `<div class="lcrow" data-lk="${k}"><span>${t}</span>
@@ -5822,9 +6296,24 @@ function vAppSet() {
       </div>
     </div>
     <div><div class="phonebox"><div class="scr" id="pv"></div></div><p class="lab phonecap">即時預覽</p></div></div>`;
+  dr.palette = palOf(dr.palette);
+  const contrast = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const drawPal = () => {
+    const P = dr.palette, cards = [...Object.entries(PALETTES), ['custom', { name: '自訂', light: P.light, dark: P.dark }]];
+    $('#palbox').innerHTML = `<div class="pals">${cards.map(([k, c]) => `<button type="button" class="pal ${P.preset === k ? 'on' : ''}" data-pal="${k}"><span class="pq" style="background:linear-gradient(135deg,${c.light.bg} 50%,${c.dark.bg} 50%)"><i style="background:${c.light.ink}"></i><i style="background:${c.dark.ink}"></i></span><b>${c.name}</b></button>`).join('')}</div>
+      ${P.preset === 'custom' ? [['light', '淺色畫面'], ['dark', '深色畫面']].map(([m, t]) => `<div class="pcrow"><span>${t}</span>${[['bg', '底色'], ['ink', '文字']].map(([k, n]) => `<label><input type="color" data-pc="${m}.${k}" value="${P[m][k]}">${n} ${P[m][k]}</label>`).join('')}</div>
+        ${contrast(P[m].bg, P[m].ink) < 4.5 ? `<p class="note" style="color:var(--red);margin-top:6px">${t}的底色和文字太接近，字會看不清楚（對比 ${contrast(P[m].bg, P[m].ink).toFixed(1)}，建議 4.5 以上）。</p>` : ''}`).join('') : ''}
+      <div class="togrow" style="margin-top:12px"><div>背景格線<small>底色上的淡格線</small></div><button class="sw ${P.grid ? 'on' : ''}" id="palgrid" type="button"></button></div>
+      <p class="note" style="margin-top:6px">只要選底色和文字色，面板、線條、次要文字的深淺會自動算出來；重點色用上面的「主色」。</p>`;
+    $$('[data-pal]').forEach(b => b.onclick = () => { const k = b.dataset.pal; if (k !== 'custom') { dr.palette = palOf({ preset: k, grid: P.grid }); } else { dr.palette = { preset: 'custom', grid: P.grid, light: { ...P.light }, dark: { ...P.dark } }; } drawPal(); pv(); });
+    $$('[data-pc]').forEach(i => { i.oninput = () => { const [m, k] = i.dataset.pc.split('.'); dr.palette[m][k] = i.value.toUpperCase(); pv(); }; i.onchange = () => drawPal(); });
+    $('#palgrid').onclick = () => { dr.palette.grid = !dr.palette.grid; drawPal(); pv(); };
+  };
   const pv = () => {
     setAccent(dr.accent);
-    $('#pv').classList.toggle('dark', isDarkTheme(dr.theme || 'dark'));
+    const dk = isDarkTheme(dr.theme || 'light');
+    $('#pv').classList.toggle('dark', dk);
+    $('#pv').style.cssText = varsCSS(palVars(dk ? dr.palette.dark : dr.palette.light, dr.palette.grid)) + ';background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:48px 48px';
     const today = dKey(Date.now());
     const sess = d.sessions.find(s => s.date === today) || d.sessions[0] || null;
     const ps = d.products.filter(p => p.active).slice(0, 4);
@@ -5833,7 +6322,7 @@ function vAppSet() {
       ${dr.show.stats ? statsHTML({ st: dr, t: { units: 86, revenue: 112400, pre: 6, myOrders: 12 } }) : ''}
       <div class="sec"><h2>品項</h2><span class="lab">${ps.length} items</span></div><div class="grid">${ps.map((p, i) => tileHTML(p, { st: dr, qty: i === 0 ? 2 : 0, stock: i === 1 ? 0 : stockTotal(d.stock, p.id) })).join('')}</div></div>`;
   };
-  pv();
+  drawPal(); pv();
   $$('[data-k]').forEach(i => i.oninput = () => { dr[i.dataset.k] = i.value; pv(); });
   $$('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg, p = b.dataset.path; if (p) dr[p][k] = !dr[p][k]; else dr[k] = !dr[k]; b.classList.toggle('on'); pv(); });
   $$('[data-c]').forEach(b => b.onclick = () => { dr.accent = b.dataset.c; $('#cc').value = b.dataset.c; $$('[data-c]').forEach(x => x.classList.toggle('on', x === b)); pv(); });
@@ -5851,9 +6340,9 @@ function vAppSet() {
   $('#lgf').onchange = async e => { try { logo = dr.logo = await processImage(e.target.files[0], false); $('#lg img').src = logo; pv(); } catch (er) { toast(er.message, 'err'); } };
   const lx = $('#lgx'); if (lx) lx.onclick = () => { logo = dr.logo = ''; $('#lg img').src = LOGO; lx.remove(); pv(); };
   $('#save').onclick = () => {
-    const out = {}; ['appName', 'announcement', 'accent', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'custPays', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
+    const out = {}; ['appName', 'announcement', 'accent', 'palette', 'theme', 'logoColorDark', 'logoColorLight', 'show', 'payments', 'cashName', 'custPays', 'staffEdit', 'allowPriceEdit', 'allowPreorder', 'preorderPaid', 'preorderContact', 'preorderAddress'].forEach(k => out[k] = dr[k]);
     if (logo !== undefined) out.logo = logo;
-    act(() => api('apiSaveSettings', out), '已儲存，手機重新整理後套用');
+    act(() => api('apiSaveSettings', out), '已儲存，手機幾秒內會自動套用');
   };
 }
 
