@@ -49,7 +49,7 @@ const SHEETS = {
                heads: ['時間','訂單編號','場次ID','場次','帳號ID','銷售人員','出貨位置ID','出貨位置','付款方式','現貨件數','預購件數','組數','組合','組合明細','小計','組合折扣','營收（現貨）','預購金額','本次收款','客人','電話','備註','狀態','裝置','clientId','收款狀態','實收現金','找零','地址','付款代碼','最後修改','收款確認','確認人','確認時間','轉帳末三碼','轉入帳戶','折扣券張數','折扣券金額','折扣券','折扣券明細','Email','統一編號','公司抬頭','活動ID'] },
   items:     { name: '訂單明細', cols: ['time','orderId','productId','productName','kind','qty','listPrice','amount','sessionId','staffName','locationId','status'],
                heads: ['時間','訂單編號','品項ID','品項','類型','數量','原價','實收金額','場次ID','銷售人員','出貨位置ID','狀態'] },
-  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent','op','dest','partner','docId','eventId','cond','cat','ship'],
+  stockLog:  { name: '庫存異動', cols: ['time','productId','productName','locationId','locationName','delta','balance','reason','ref','kind','promoId','promoName','qty','staffId','staffName','sessionId','winner','note','status','value','origDelta','editedBy','editedAt','reply','urgent','op','dest','partner','docId','eventId','cond','cat','ship','loan'],
                heads: ['時間','品項ID','品項','位置ID','位置','變動','結存','原因','參照','類型','活動ID','活動／原因','贈送數量','人員ID','人員','場次ID','得獎者／送給誰','備註','狀態','售價價值','原數量','修改者','修改時間','回覆','急件','日常操作','去向／來源','對象','單號','活動ID','品況','原因分類','出貨單'] },
   payments:  { name: '綠界付款', cols: ['time','tradeNo','orderId','amount','status','rtnCode','rtnMsg','ecpayTradeNo','paymentType','paymentDate','simulate'],
                heads: ['建立時間','綠界訂單編號','訂單編號','金額','狀態','RtnCode','RtnMsg','綠界交易編號','付款方式','付款時間','模擬付款'] },
@@ -559,7 +559,7 @@ function apiAdminData() {
     me: { email: me },
     settings: settingsOut_(imgs),
     products: read_('products').map(function (p) { return productOut_(p, imgs); }).sort(bySort_),
-    supplies: materialsOut_(), shipments: shipmentsOut_(),
+    supplies: materialsOut_(), shipments: shipmentsOut_(), loans: loansOut_().slice(0, 200),
     locations: locationsOut_(),
     stock: stockMap_(), stockX: stockCondMap_(),
     events: eventsOut_(),
@@ -1743,7 +1743,7 @@ function opLines_(lines, isCount) {
   if (!order.length) throw new Error(isCount ? '請輸入盤點的數量' : '請至少輸入一個品項的數量');
   return order.map(function (pid) { return { productId: pid, qty: merged[pid] }; });
 }
-const OP_NAMES_ = { in: '入庫', out: '出庫', move: '調撥', count: '盤點', conv: '品況轉換', asm: '組裝', dis: '拆組' };
+const OP_NAMES_ = { in: '入庫', out: '出庫', move: '調撥', count: '盤點', conv: '品況轉換', asm: '組裝', dis: '拆組', tmp: '臨時取用', ret: '拍攝歸還' };
 function apiStockOp(sid, op) {
   const acc = staff_(sid);
   if (staffModes_(acc).indexOf('daily') < 0) throw new Error('你沒有日常管理的權限，請找管理者開啟');
@@ -1779,7 +1779,7 @@ function stockOp_(op, who, staffId) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const now = new Date();
-    const docId = { in: 'IN', out: 'OUT', move: 'MV', count: 'CT', conv: 'CV', asm: 'AS', dis: 'DS' }[type] + '-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
+    const docId = { in: 'IN', out: 'OUT', move: 'MV', count: 'CT', conv: 'CV', asm: 'AS', dis: 'DS', tmp: 'TMP', ret: 'RT' }[type] + '-' + Utilities.formatDate(now, TZ, 'yyMMdd-HHmmss') + '-' + randKey_().slice(0, 4).toUpperCase();
     const meta = { op: type, docId: docId, staffId: staffId, staffName: who, note: note, partner: partner, cond: cond };
     let shipNo = '';
     if (op.ship && (type === 'out' || type === 'move')) {
@@ -1811,6 +1811,26 @@ function stockOp_(op, who, staffId) {
       if (!dest) throw new Error('請選擇出庫原因');
       meta.dest = dest; meta.cat = reasonCat(reasonsOf_(st, 'out'), dest);
       changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), cond: cond, delta: -l.qty, reason: '出庫：' + dest + P + CN + K(l) + W, ref: '日常', meta: meta }; });
+    } else if (type === 'tmp') {
+      // 臨時取用：拍攝借用（之後歸還）或臨時贈禮（送出不回）；記成出庫（行銷）
+      const use = op.use === 'gift' ? 'gift' : 'shoot';
+      const purpose = String(op.purpose || '').trim().slice(0, 60);
+      if (!purpose) throw new Error(use === 'gift' ? '請填送給誰' : '請填拍攝用途');
+      const due = use === 'shoot' && /^\d{4}-\d{2}-\d{2}$/.test(String(op.due || '')) ? String(op.due) : '';
+      const dest = use === 'gift' ? '臨時贈禮' : '臨時拍攝';
+      Object.assign(meta, { op: 'out', dest: dest, cat: '行銷', kind: use === 'gift' ? 'give' : 'lend', partner: purpose });
+      if (use === 'shoot') meta.loan = JSON.stringify({ use: 'shoot', purpose: purpose, due: due });
+      changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), cond: cond, delta: -l.qty, reason: dest + '：' + purpose + (due ? '（預計 ' + due + ' 歸還）' : '') + CN + K(l) + W, ref: '日常', meta: meta }; });
+    } else if (type === 'ret') {
+      // 拍攝歸還：放回倉儲（預設原本的倉儲）；可以一起結案（沒還的視為用掉）
+      const L = loansOut_().filter(function (x) { return x.docId === String(op.loanId || ''); })[0];
+      if (!L) throw new Error('找不到這筆拍攝借出');
+      if (L.closed) throw new Error('這筆借出已經結案');
+      lines.forEach(function (l) { const it = L.lines.filter(function (x) { return x.productId === l.productId; })[0];
+        if (!it) throw new Error('這筆借出沒有這個品項');
+        if (l.qty > it.open) throw new Error(it.productName + ' 最多只能還 ' + it.open); });
+      Object.assign(meta, { op: 'in', dest: '拍攝歸還', cat: '退回', kind: 'lendret', partner: L.purpose, loan: JSON.stringify({ of: L.docId }) });
+      changes = lines.map(function (l) { return { productId: l.productId, locationId: String(loc.id), cond: cond, delta: l.qty, reason: '拍攝歸還：' + L.purpose + CN + K(l) + W, ref: '日常', meta: meta }; });
     } else if (type === 'conv') {
       const to = String(op.toCond || '');
       if (cn[to] === undefined) throw new Error('請選擇要轉成哪種品況');
@@ -1856,6 +1876,7 @@ function stockOp_(op, who, staffId) {
       }
     }
     applyStock_(changes);
+    if (type === 'ret' && op.close) closeLoan_(String(op.loanId), who, String(op.closeNote || ''));
     return { docId: docId, shipNo: shipNo, stock: stockMap_(), stockX: stockCondMap_() };
   } finally { lock.releaseLock(); }
 }
@@ -2024,6 +2045,47 @@ function shipToOut_() {
   return out.slice(0, 60);
 }
 /** 把庫存異動依單號整理成一筆一筆的作業 */
+/** 拍攝借出：借出（kind lend）− 歸還（kind lendret）＝還沒還；結案後剩下的視為用掉 */
+function loanJ_(v) { try { return v ? JSON.parse(v) : {}; } catch (e) { return {}; } }
+function loansOut_() {
+  const by = {}, list = [], rets = [], today = today_();
+  realLog_().forEach(function (l) {
+    if (l.status === '作廢' || !l.docId) return;
+    if (l.kind === 'lend') {
+      let d = by[l.docId];
+      if (!d) { const j = loanJ_(l.loan);
+        d = by[l.docId] = { docId: String(l.docId), time: ms_(l.time), locationId: String(l.locationId), locationName: String(l.locationName), cond: String(l.cond || ''), staffId: String(l.staffId || ''), staffName: String(l.staffName || ''),
+          purpose: String(j.purpose || l.partner || ''), due: String(j.due || ''), note: String(l.note || ''), closed: !!j.closed, closedAt: j.closedAt || '', closedBy: j.closedBy || '', closeNote: j.closeNote || '', lines: [], returns: [] };
+        list.push(d); }
+      const pid = String(l.productId), it = d.lines.filter(function (x) { return x.productId === pid; })[0];
+      if (it) it.lent += -num_(l.delta); else d.lines.push({ productId: pid, productName: String(l.productName), lent: -num_(l.delta), ret: 0 });
+    } else if (l.kind === 'lendret') rets.push(l);
+  });
+  rets.forEach(function (l) { const d = by[loanJ_(l.loan).of]; if (!d) return;
+    const it = d.lines.filter(function (x) { return x.productId === String(l.productId); })[0]; if (it) it.ret += num_(l.delta);
+    d.returns.push({ time: ms_(l.time), productName: String(l.productName), qty: num_(l.delta), staffName: String(l.staffName || ''), locationName: String(l.locationName) }); });
+  list.forEach(function (d) {
+    d.lines.forEach(function (it) { it.open = Math.max(0, it.lent - it.ret); });
+    d.lent = d.lines.reduce(function (a, x) { return a + x.lent; }, 0); d.ret = d.lines.reduce(function (a, x) { return a + x.ret; }, 0); d.open = d.lines.reduce(function (a, x) { return a + x.open; }, 0);
+    d.status = !d.open ? '已歸還' : d.closed ? '已結案' : d.due && d.due < today ? '逾期' : '借出中';
+  });
+  return list.reverse();
+}
+function closeLoan_(docId, who, note) {
+  const rows = read_('stockLog').filter(function (r) { return r.kind === 'lend' && String(r.docId) === docId && r.status !== '作廢'; });
+  if (!rows.length) throw new Error('找不到這筆拍攝借出');
+  const at = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
+  rows.forEach(function (r) { const j = loanJ_(r.loan); j.closed = true; j.closedAt = at; j.closedBy = who; j.closeNote = String(note || '').slice(0, 80); r.loan = JSON.stringify(j); update_('stockLog', r); });
+}
+function apiLoans(sid) { if (sid) staff_(sid); else admin_(); return loansOut_().slice(0, 200); }
+function apiCloseLoan(sid, docId, note) {
+  const acc = staff_(sid); const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { closeLoan_(String(docId), acc.name, note); return loansOut_().slice(0, 200); } finally { lock.releaseLock(); }
+}
+function apiAdminCloseLoan(docId, note) {
+  const me = admin_(); const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { closeLoan_(String(docId), me, note); return loansOut_().slice(0, 200); } finally { lock.releaseLock(); }
+}
 function opDocs_(filter, limit) {
   const by = {}, list = [];
   realLog_().forEach(function (l) {
@@ -2055,6 +2117,9 @@ function apiMyStockOps(sid) {
 function voidOpDoc_(docId, who) {
   const rows = realLog_().filter(function (l) { return String(l.docId) === String(docId) && l.op && l.status !== '作廢'; });
   if (!rows.length) throw new Error('找不到可作廢的紀錄');
+  // 拍攝借出已經有歸還紀錄：要先作廢歸還
+  if (rows.some(function (r) { return r.kind === 'lend'; }) && realLog_().some(function (l) { return l.kind === 'lendret' && l.status !== '作廢' && loanJ_(l.loan).of === String(docId); }))
+    throw new Error('這筆拍攝借出已經有歸還紀錄，請先作廢歸還紀錄');
   const stock = read_('stock'), now = new Date();
   rows.forEach(function (r) {
     const d = num_(r.delta);
@@ -2336,6 +2401,9 @@ window.createFirestoreDB = function (cfg) {
     async flush() {
       if (!ops.length) return { queued: false };
       const list = ops; ops = [];
+      // 送出的資料先算進「已確認」的狀態：之後某次作業失敗、還原本機資料時，剛送出的不會不見
+      list.forEach(op => { const k = op.r && op.r.parent && op.r.parent.id, id = op.r && op.r.id; if (!k || !snap[k]) return;
+        if (op.type === 'delete') snap[k].delete(id); else if (mem[k].has(id)) snap[k].set(id, Object.assign({}, mem[k].get(id))); });
       const chunks = [];
       for (let i = 0; i < list.length; i += 450) chunks.push(list.slice(i, i + 450));
       const commits = chunks.map(ch => {
@@ -2642,17 +2710,25 @@ table.mtx th{white-space:nowrap}
 .modesw button{border:0;background:var(--surf);min-height:42px;font-size:14px;font-weight:500;color:var(--ink2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
 .modesw button small{font:500 10px/1.2 var(--mono);color:var(--ink3);margin-top:2px}
 .modesw button.on{background:var(--ink);color:var(--on-ink)}.modesw button.on small{color:inherit;opacity:.7}
+.opsec{display:flex;align-items:center;gap:10px;padding:0 18px;margin:4px 0 10px}.opsec b{font-size:12px;font-weight:500;letter-spacing:.08em;color:var(--ink2);white-space:nowrap}.opsec::after{content:'';flex:1;height:1px;background:var(--line2)}
 .opgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 18px 22px}
-.opbtn{border:1px solid var(--ink);background:var(--surf);text-align:left;padding:16px 14px;display:flex;flex-direction:column;gap:4px;min-height:84px}
-.opbtn b{font-size:18px;font-weight:500}.opbtn span{font-size:12px;color:var(--ink2)}
-.opbtn:active{background:var(--soft)}
-.dragbox{margin:0 18px 16px;border:1px solid var(--line2);padding:12px 12px 14px}
-.dragbox .dbh{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}.dragbox .dbh b{font-weight:500;font-size:15px;white-space:nowrap}.dragbox .dbh span{font-size:12px;color:var(--ink3);line-height:1.4}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-.dtile{border:1px solid var(--ink);background:var(--surf);padding:10px 10px 9px;display:flex;flex-direction:column;gap:2px;min-height:66px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab;touch-action:manipulation;transition:transform .12s,background .12s}
-.dtile b{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dtile span{font-size:11px;color:var(--ink3)}.dtile .n{font-size:13px;color:var(--ink2)}
-.dtile.cur{box-shadow:inset 0 0 0 1px var(--ink)}.dtile.cur b::after{content:'・查看中';font-size:11px;font-weight:400;color:var(--ink3)}
-.dtile.src{opacity:.35}.dtile.tgt{background:var(--ink);color:var(--on-ink);transform:scale(1.04)}.dtile.tgt span,.dtile.tgt .n{color:inherit;opacity:.8}
+.opbtn{border:1px solid var(--ink);background:var(--surf);text-align:left;padding:14px 14px 14px;display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:10px;row-gap:3px;align-items:center;min-height:78px;color:var(--ink)}
+.opbtn svg{grid-row:1/3;width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.opbtn b{font-size:18px;font-weight:500}.opbtn span{font-size:12px;color:var(--ink2);line-height:1.35}
+.opbtn:active{background:var(--soft)}.opbtn.full{grid-column:1/-1;min-height:64px}
+.dragbox{margin:0 18px 22px;padding:0}
+.dragbox .dbh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.dragbox .dbh b{font-weight:500;font-size:12px;letter-spacing:.08em;color:var(--ink2);white-space:nowrap}.dragbox .dbh span{font-size:11px;color:var(--ink3);line-height:1.4}
+.dragbox .dbh svg{width:14px;height:14px;stroke:var(--ink2);fill:none;stroke-width:1.6;flex:none}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.dtile{border:1px dashed var(--line2);background:transparent;padding:7px 9px 7px 22px;position:relative;display:flex;flex-direction:column;gap:0;min-height:46px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab;touch-action:manipulation;transition:transform .12s,background .12s,border-color .12s}
+.dtile::before{content:'⠿';position:absolute;left:7px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--ink3);line-height:1}
+.dtile b{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dtile span{font-size:10px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dtile .n{font-size:12px;color:var(--ink2)}
+.dtile.cur{border-style:solid;border-color:var(--ink2)}.dtile.cur b::after{content:'・查看中';font-size:10px;font-weight:400;color:var(--ink3)}
+.dtile.src{opacity:.35}.dtile.tgt{background:var(--ink);border-color:var(--ink);border-style:solid;color:var(--on-ink);transform:scale(1.04)}.dtile.tgt span,.dtile.tgt .n,.dtile.tgt::before{color:inherit;opacity:.8}
+#dropbar .dtile{min-height:52px}
+.loanbar{display:flex;align-items:center;gap:10px;margin:0 18px 16px;padding:12px 14px;border:1px solid var(--amb);color:var(--ink);background:transparent;width:calc(100% - 36px);text-align:left;font:inherit}.loanbar b{font-weight:500}.loanbar span{font-size:12px;color:var(--ink2)}.loanbar i{margin-left:auto;font-style:normal;color:var(--ink2)}
+.loan{border:1px solid var(--line2);padding:12px 14px;margin-bottom:10px}.loan .row{gap:8px;align-items:baseline}.loan h4{font-weight:500;font-size:15px;margin:0}
+.loan .ll{font-size:13px;color:var(--ink2);margin-top:6px;line-height:1.6}
 .srow[data-di]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .srow.dsrc{opacity:.35}
 .dghost{position:fixed;left:0;top:0;z-index:300;pointer-events:none;background:var(--ink);color:var(--on-ink);padding:10px 14px;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2663,6 +2739,7 @@ body.phdrag{overflow:hidden}
 .step input.opn{width:64px;height:40px;border:0;border-inline:1px solid var(--line2);text-align:center;background:var(--surf);font-size:16px;font-weight:500}
 .step input.opn:focus{outline:none;background:var(--soft)}
 .cline .top{display:flex;align-items:baseline;gap:10px}
+.loangrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}.loangrid .loan{margin:0}
 .lcard[data-lc]{cursor:pointer;transition:border-color .12s}.lcard[data-lc]:hover{border-color:var(--ink)}.lcard .lcgo{margin-left:auto;font-size:11px;color:var(--ink3)}.lcard[data-lc]:hover .lcgo{color:var(--ink)}
 .ldlg{max-width:1080px}
 .ldnow{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line2)}.ldnow>div{display:flex;align-items:baseline;gap:8px}.ldnow b{font-size:30px;font-weight:300}.ldnow small{font-size:12px;color:var(--ink2)}.ldnow .ldnet{margin-left:auto}
@@ -4642,7 +4719,17 @@ const LT_BASE = { production: '生產端：入庫預設從這裡，流向圖排�
 const ltypesOfA = st => (st && Array.isArray(st.ltypes) && st.ltypes.length ? st.ltypes : Object.entries(LOC_TYPE).map(([id, name]) => ({ id, name, base: id, builtin: true })));
 const lbase = l => (l && (l.base || (LOC_TYPE[l.type] ? l.type : 'warehouse'))) || 'warehouse';
 const ltname = l => (l && (l.typeName || LOC_TYPE[l.type])) || '倉儲';
-const OP_INFO = { in: ['入庫', 'ok'], out: ['出庫', 'red'], move: ['調撥', 'ac'], count: ['盤點', ''], conv: ['品況轉換', 'amb'], asm: ['組裝', 'ac'], dis: ['拆組', ''] };
+const OP_INFO = { in: ['入庫', 'ok'], out: ['出庫', 'red'], move: ['調撥', 'ac'], count: ['盤點', ''], conv: ['品況轉換', 'amb'], asm: ['組裝', 'ac'], dis: ['拆組', ''], tmp: ['臨時取用', 'amb'], ret: ['拍攝歸還', 'ok'] };
+const OP_ICON = {
+  in: '<svg viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>',
+  out: '<svg viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>',
+  move: '<svg viewBox="0 0 24 24"><path d="M4 8h14m-4-4 4 4-4 4"/><path d="M20 16H6m4-4-4 4 4 4"/></svg>',
+  count: '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="1"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/></svg>',
+  tmp: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  conv: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-5l-2 2m0-4v4h4"/><path d="M4 13a8 8 0 0 0 14 5l2-2m0 4v-4h-4"/></svg>',
+  asm: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><path d="M16.5 14v6M13.5 17h6"/></svg>',
+  drag: '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3"/></svg>',
+};
 const myModes = () => (M.user && M.user.modes && M.user.modes.length ? M.user.modes : ['sale', 'daily']);
 const actLocs = () => M.data.locations.filter(l => l.active !== false);
 const vkitOf = pid => (M.data.supplies || []).find(x => x.id === pid && isVKit(x));
@@ -4688,10 +4775,13 @@ function renderInv() {
   mm.innerHTML = `<section class="hero"><div class="top"><span class="lab">日常管理 · ${now.getMonth() + 1}/${now.getDate()}（${WD[now.getDay()]}）</span><span class="lab">${esc(ltname(L) || '')}</span></div>
       <h1>${esc(L.name || '還沒有倉儲')}</h1>
       <div class="sub n">${isM ? '物料' : '良品'} ${fmtN(good)} ${esc(uAll)}${xT.map(x => ` · ${esc(x[0])} ${fmtN(x[1])}`).join('')}${nOut ? ` · <span style="color:var(--red)">${nOut} 項缺貨</span>` : ''}${nLow ? ` · <span style="color:var(--amb)">${nLow} 項偏低</span>` : ''}</div></section>
-    ${locs.length > 1 ? `<div class="dragbox"><div class="dbh"><b>拖移調撥</b><span>按住倉儲拖到另一個倉儲；或按住下方品項拖到倉儲</span></div>
+    ${!isM && (M.loans || []).filter(x => x.status === '借出中' || x.status === '逾期').length ? (() => { const ol = M.loans.filter(x => x.status === '借出中' || x.status === '逾期'), od = ol.filter(x => x.status === '逾期').length;
+      return `<button class="loanbar" id="loanbar">${OP_ICON.tmp.replace('<svg', '<svg style="width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.5;flex:none"')}<div><b>拍攝借出 ${ol.length} 筆還沒歸還</b><br><span>共 ${fmtN(ol.reduce((a, x) => a + x.open, 0))} 件${od ? `・<span style="color:var(--red)">${od} 筆逾期</span>` : ''}・點這裡歸還</span></div><i>→</i></button>`; })() : ''}
+    ${locs.length > 1 ? `<div class="dragbox"><div class="dbh">${OP_ICON.drag}<b>拖移調撥</b><span>按住倉儲拖到另一個倉儲，或按住下方品項拖到倉儲</span></div>
       <div class="dgrid" id="dgrid">${locs.map(l => `<div class="dtile ${l.id === vl ? 'cur' : ''}" data-dl="${esc(l.id)}"><b>${esc(l.name)}</b><span>${esc(ltname(l))}</span><span class="n">${fmtN(real.reduce((a, p) => a + qtyAt(p.id, l.id), 0))} ${esc(uAll)}</span></div>`).join('')}</div></div>` : ''}
-    <div class="opgrid">${[['in', '入庫', '工廠交貨、退回'], ['out', '出庫', '銷售、行銷、耗損'], ['move', '調撥', '倉儲之間移動'], ['count', '盤點', '點數並更新庫存'], ...(multi ? [['conv', '品況轉換', isM ? '例：良品 → 破損' : '例：良品 → 破損、補上包裝']] : []), ...(isM && items.some(isSKit) ? [['asm', '組裝／拆組', '把零件組成一組，或拆回零件']] : [])].map(([k, t, s2]) =>
-      `<button class="opbtn" data-op="${k}" ${k === 'conv' || k === 'asm' ? 'style="grid-column:1/-1;min-height:64px"' : ''}><b>${t}</b><span>${s2}</span></button>`).join('')}</div>
+    <div class="opsec"><b>登記作業</b></div>
+    <div class="opgrid">${(btns => btns.map(([k, t, s2], i) =>
+      `<button class="opbtn ${i === btns.length - 1 && btns.length % 2 ? 'full' : ''}" data-op="${k}">${OP_ICON[k] || ''}<b>${t}</b><span>${s2}</span></button>`).join(''))([['in', '入庫', '工廠交貨、退回'], ['out', '出庫', '銷售、行銷、耗損'], ['move', '調撥', '倉儲之間移動'], ['count', '盤點', '點數並更新庫存'], ...(isM ? [] : [['tmp', '臨時取用', '拍攝借用、贈禮']]), ...(multi ? [['conv', '品況轉換', isM ? '例：良品 → 破損' : '例：良品 → 破損、補上包裝']] : []), ...(isM && items.some(isSKit) ? [['asm', '組裝／拆組', '把零件組成一組，或拆回零件']] : [])])}</div>
     <div class="pad">${(d.supplies || []).length ? `<div class="modesw" style="margin:0 0 14px"><button data-dk="p" class="${isM ? '' : 'on'}">商品</button><button data-dk="m" class="${isM ? 'on' : ''}">物料</button></div>` : ''}<div class="chips" id="dlocs">${locs.map(l => `<button class="chip ${l.id === vl ? 'on' : ''}" data-l="${esc(l.id)}">${esc(l.name)}<span class="faint" style="font-size:11px;margin-left:6px">${esc(ltname(l) || '')}</span></button>`).join('')}</div>
       ${multi ? `<div class="lab" style="margin-top:18px">依品況查看</div><div class="chips" id="dconds" style="margin-top:8px">${cs.map(c => `<button class="chip cv ${dc === c.id ? 'on' : ''}" data-cv="${esc(c.id)}">${c.id ? `<i class="cdot cx${cxOf(st, c.id, isM)}"></i>` : ''}${esc(c.name)}<span class="cn n">${fmtN(cTot(c.id))}</span></button>`).join('')}<button class="chip cv ${dc === '*' ? 'on' : ''}" data-cv="*">全部分類</button></div>` : ''}
       ${(dc === '*' ? cs : [cs.find(c => c.id === dc) || cs[0]]).map(c => {
@@ -4712,6 +4802,10 @@ function renderInv() {
       </tbody></table></div>` : ''}`;
   $$('#dlocs .chip').forEach(b => b.onclick = () => { M.dLoc = b.dataset.l; renderInv(); });
   $$('[data-op]', mm).forEach(b => b.onclick = () => opSheet(b.dataset.op));
+  const lbar = $('#loanbar', mm); if (lbar) lbar.onclick = () => loansSheet();
+  // 拍攝借出：背景更新（有變動才重畫）
+  if (!isM && (!M.loansT || Date.now() - M.loansT > 15000)) { M.loansT = Date.now();
+    api('apiLoans', M.sid).then(l => { const k = x => (x || []).map(y => y.docId + y.status + y.open).join(','); const ch = k(l) !== k(M.loans); M.loans = l; if (ch && document.body.contains(mm) && $('.opgrid', mm)) renderInv(); }).catch(() => {}); }
   $$('[data-dk]', mm).forEach(b => b.onclick = () => { M.dKind = b.dataset.dk; M.dCond = ''; renderInv(); });
   $$('#dconds [data-cv]', mm).forEach(b => b.onclick = () => { M.dCond = b.dataset.cv; renderInv(); });
   bindPhoneDrag(mm, locs, vl, isM);
@@ -4859,7 +4953,7 @@ function opSheet(type, pre) {
   if (!locs.length) return toast('還沒有倉儲，請管理者到後台新增', 'err');
   const consigns = locs.filter(l => lbase(l) === 'consign');
   const inR = reasonsOf(st, 'in'), outR = reasonsOf(st, 'out');
-  const f = { loc: locs.some(l => l.id === M.dLoc) ? M.dLoc : locs[0].id, to: '', q: {}, src: '', dest: '', partner: '', note: '', cons: '', cond: '', toCond: '' };
+  const f = { loc: locs.some(l => l.id === M.dLoc) ? M.dLoc : locs[0].id, to: '', q: {}, src: '', dest: '', partner: '', note: '', cons: '', cond: '', toCond: '', use: 'shoot', purpose: '', due: '' };
   const sh = { on: false, touched: false, receiver: '', address: '', contact: '', mode: '其他', modeNote: '', carrier: '', tracking: '' };
   const canShip = () => type === 'out' && !isM && f.dest;
   const shipSync = () => { // 依出庫原因決定要不要產生出貨單、預設合作方式
@@ -4893,7 +4987,7 @@ function opSheet(type, pre) {
   const draw = () => {
     const items = itemsOf();
     const ls = lines(), n = ls.reduce((a, x) => a + Number(x.v), 0), cur = p => type === 'asm' ? kitAvail(p, f.loc, d.stock) : qtyC(p.id, f.loc, f.cond);
-    const over = ['out', 'move', 'conv', 'asm', 'dis'].includes(type) ? ls.filter(x => Number(x.v) > cur(x.p)) : [];
+    const over = ['out', 'move', 'conv', 'asm', 'dis', 'tmp'].includes(type) ? ls.filter(x => Number(x.v) > cur(x.p)) : [];
     const need = {}; if (type === 'asm' || type === 'dis') ls.forEach(x => x.p.parts.forEach(pt => { need[pt.id] = (need[pt.id] || 0) + pt.qty * Number(x.v); }));
     const units = [...new Set(ls.map(x => unitP(x.p)))], uN = units.length === 1 ? units[0] : '件';
     $('#ops', m).innerHTML = `
@@ -4906,6 +5000,11 @@ function opSheet(type, pre) {
         ${canShip() ? `<div class="shipbox"><div class="togrow" style="border-top:0"><div>產生出貨單<small>單號自動編排（例：SH-20261222-01），所有出貨單都會記在後台「出貨單」</small></div><button type="button" class="sw ${sh.on ? 'on' : ''}" id="shsw"></button></div>
           ${sh.on ? `<div id="shf">${shipFieldsHTML(sh, d.shipTo)}</div>` : ''}</div>` : ''}` : ''}
       ${type === 'move' ? `<div class="lbl lab">從</div>${locChips('loc')}<div class="lbl lab">調撥到</div>${locChips('to', f.loc)}` : ''}
+      ${type === 'tmp' ? `<div class="seg" id="tuse" style="margin:4px 0 6px"><button data-u="shoot" class="${f.use === 'shoot' ? 'on' : ''}">拍攝借用（之後歸還）</button><button data-u="gift" class="${f.use === 'gift' ? 'on' : ''}">臨時贈禮（送出）</button></div>
+        <p class="note" style="margin-top:6px">${f.use === 'shoot' ? '先從庫存扣掉，拍完按「歸還」放回；沒還的可以結案（視為用掉）。' : '直接從庫存扣掉，記成「臨時贈禮」（行銷），不計入售出與營收。'}</p>
+        <div class="lbl lab">從哪個倉儲拿</div>${locChips('loc')}
+        <div class="lbl lab">${f.use === 'gift' ? '送給誰' : '拍攝用途'}</div><input class="inp" data-pf="purpose" value="${esc(f.purpose)}" placeholder="${f.use === 'gift' ? '例：合作店家老闆、媒體、朋友' : '例：IG 新品拍攝、型錄拍攝、攝影師 ○○'}">
+        ${f.use === 'shoot' ? `<div class="lbl lab">預計歸還日（選填）</div><input class="inp" type="date" data-pf="due" value="${esc(f.due)}">` : ''}` : ''}
       ${type === 'count' ? `<div class="lbl lab">盤點哪個倉儲</div>${locChips('loc')}` : ''}
       ${isKitOp ? `<div class="seg" style="margin:4px 0 6px"><button data-kt="asm" class="${type === 'asm' ? 'on' : ''}">組裝（零件 → 一組）</button><button data-kt="dis" class="${type === 'dis' ? 'on' : ''}">拆組（一組 → 零件）</button></div><div class="lbl lab">倉儲</div>${locChips('loc')}
         <p class="note" style="margin-top:8px">${type === 'asm' ? '會從這個倉儲扣掉零件（良品），加到組合的庫存。' : '會從組合的庫存扣掉，把零件加回這個倉儲（良品）。'}</p>`
@@ -4913,7 +5012,7 @@ function opSheet(type, pre) {
       ${type === 'count' ? `<p class="note" style="margin-top:8px">輸入「${esc(CNM(f.cond))}」實際點到的數量，沒點的品項留空就不會改。</p>` : ''}
       <div class="lbl lab">${type === 'count' ? '實際數量' : isKitOp ? '組合與組數' : '品項與數量'}${multi && type !== 'conv' && !isKitOp ? `・${esc(CNM(f.cond))}` : ''}</div>
       ${items.map(p => { const c = cur(p), v = f.q[p.id] === undefined ? '' : f.q[p.id], u = unitP(p);
-        const diff = type === 'count' && v !== '' ? Number(v) - c : null, ov = ['out', 'move', 'conv'].includes(type) && Number(v) > c;
+        const diff = type === 'count' && v !== '' ? Number(v) - c : null, ov = ['out', 'move', 'conv', 'tmp'].includes(type) && Number(v) > c;
         return `<div class="cline ${f.pin === p.id ? 'pin' : ''}"><div class="top"><span class="nm">${esc(pname(p))}${p.kit ? `<span class="kparts">${esc(partsTxt(p, d.supplies))}${isVKit(p) ? '・會直接扣零件' : ''}</span>` : ''}</span><span class="lab n" style="text-transform:none">${type === 'count' ? '系統' : type === 'asm' ? '最多可組' : isVKit(p) ? '可組' : '現有'} ${fmtN(c)} ${esc(u)}</span></div>
           <div class="ctl"><div class="step"><button data-oq="${esc(p.id)}" data-d="-1">−</button><input class="opn n" inputmode="numeric" data-oi="${esc(p.id)}" value="${esc(v)}" placeholder="${type === 'count' ? '—' : '0'}"><button data-oq="${esc(p.id)}" data-d="1">+</button></div><span class="lab" style="text-transform:none;margin-left:8px">${esc(u)}</span>${f.pin === p.id && type === 'move' && c > 0 ? `<button type="button" class="btn sm line" data-oall="${esc(p.id)}" style="margin-left:8px">全部 ${fmtN(c)}</button>` : ''}<span class="sp"></span>
           <span class="lab n" style="text-transform:none;color:${diff ? (diff < 0 ? 'var(--red)' : 'var(--ok)') : ov ? 'var(--red)' : 'var(--ink2)'}">${diff !== null ? (diff === 0 ? '相符' : (diff > 0 ? '+' : '') + fmtN(diff) + ' ' + esc(u)) : ov ? '超過庫存' : ''}</span></div></div>`; }).join('') || `<p class="faint">${isKitOp ? '沒有「先組好再放」的組合' : isM ? '還沒有物料' : '沒有上架的品項'}</p>`}
@@ -4921,7 +5020,7 @@ function opSheet(type, pre) {
       <div class="lbl lab">備註（選填）</div><input class="inp" data-pf="note" value="${esc(f.note)}" placeholder="例：外箱有損、等工廠補件">
       ${over.length ? `<p class="note" style="color:var(--red)">${over.map(x => esc(pname(x.p))).join('、')} 超過「${esc(locName(f.loc))}」目前${type === 'asm' ? '零件夠組的數量' : '的' + esc(CNM(f.cond)) + '數量'}，記錄後會變成負數。</p>` : ''}`;
     const go = $('#opgo', m);
-    go.disabled = busy || !ls.length || (sh.on && !sh.receiver.trim()) || (type === 'in' && !f.src) || (type === 'out' && !f.dest) || (type === 'move' && !f.to) || (type === 'conv' && (f.toCond === f.cond)) || (f.dest === '寄賣' && consigns.length && !f.cons);
+    go.disabled = busy || !ls.length || (sh.on && !sh.receiver.trim()) || (type === 'in' && !f.src) || (type === 'out' && !f.dest) || (type === 'move' && !f.to) || (type === 'conv' && (f.toCond === f.cond)) || (f.dest === '寄賣' && consigns.length && !f.cons) || (type === 'tmp' && !f.purpose.trim());
     const tt = isKitOp ? (type === 'asm' ? '組裝' : '拆組') : title;
     go.textContent = ls.length ? `確認${tt}（${type === 'count' ? ls.length + ' 項' : fmtN(n) + ' ' + uN}）` : `確認${tt}`;
     $$('[data-lk]', m).forEach(g => $$('.chip', g).forEach(b => b.onclick = () => { f[g.dataset.lk] = b.dataset.v; if (type === 'move' && f.to === f.loc) f.to = (locs.find(l => l.id !== f.loc) || {}).id || ''; draw(); }));
@@ -4939,17 +5038,19 @@ function opSheet(type, pre) {
     const ssw = $('#shsw', m); if (ssw) ssw.onclick = () => { sh.on = !sh.on; sh.touched = true; draw(); };
     const shf = $('#shf', m); if (shf) { bindShipFields(shf, sh, d.shipTo, draw); $$('[data-sf]', shf).forEach(i => i.addEventListener('input', () => { const g = $('#opgo', m); g.disabled = busy || !lines().length || !sh.receiver.trim(); })); }
     $$('[data-oi]', m).forEach(i => { i.onchange = () => { const v = i.value.replace(/[^\d]/g, ''); f.q[i.dataset.oi] = v === '' ? '' : Number(v); draw(); }; });
-    $$('[data-pf]', m).forEach(i => i.oninput = () => { f[i.dataset.pf] = i.value; });
+    $$('[data-pf]', m).forEach(i => i.oninput = () => { f[i.dataset.pf] = i.value; if (i.dataset.pf === 'purpose') { const g = $('#opgo', m); g.disabled = busy || !lines().length || !f.purpose.trim(); } });
+    $$('#tuse [data-u]', m).forEach(b => b.onclick = () => { f.use = b.dataset.u; draw(); });
   };
   draw();
   $('#opgo', m).onclick = async () => {
     const ls = lines(); if (!ls.length) return toast('請輸入數量', 'err');
     const cn = CNM(f.cond), CN = multi && !isKitOp ? `（${cn}）` : '';
-    const ttl = isKitOp ? (type === 'asm' ? '組裝' : '拆組') : title;
+    const ttl = isKitOp ? (type === 'asm' ? '組裝' : '拆組') : type === 'tmp' ? (f.use === 'gift' ? '臨時贈禮' : '拍攝借用') : title;
     const desc = ls.map(x => `${pname(x.p)} ${type === 'count' ? '點到 ' + x.v + ' ' + unitP(x.p) + '（系統 ' + qtyC(x.p.id, f.loc, f.cond) + '）' : '× ' + x.v + ' ' + unitP(x.p)}`).join('\n');
     const head = type === 'in' ? `入庫到「${locName(f.loc)}」${CN}· 原因：${f.src}` : type === 'move' ? `「${locName(f.loc)}」→「${locName(f.to)}」${CN}`
       : type === 'count' ? `盤點「${locName(f.loc)}」${CN}，庫存會改成點到的數量` : type === 'conv' ? `「${locName(f.loc)}」：${cn} → ${CNM(f.toCond)}`
       : isKitOp ? `${type === 'asm' ? '組裝' : '拆組'}「${locName(f.loc)}」\n零件：${Object.entries((() => { const nd = {}; ls.forEach(x => x.p.parts.forEach(pt => { nd[pt.id] = (nd[pt.id] || 0) + pt.qty * Number(x.v); })); return nd; })()).map(([id, q]) => sup(id).name + (type === 'asm' ? ' −' : ' +') + q).join('、')}`
+      : type === 'tmp' ? `${f.use === 'gift' ? '臨時贈禮' : '拍攝借用'}：從「${locName(f.loc)}」${CN}\n${f.use === 'gift' ? '送給' : '用途'}：${f.purpose.trim()}${f.use === 'shoot' && f.due ? `\n預計 ${f.due} 歸還` : ''}`
       : asMove() ? `寄賣：「${locName(f.loc)}」→「${locName(f.cons)}」${CN}` : `從「${locName(f.loc)}」出庫${CN}· 原因：${f.dest}`;
     // 再次出貨給寄賣點／買斷店家：先問對方還剩多少
     let remain = null;
@@ -4962,6 +5063,7 @@ function opSheet(type, pre) {
     if (!await confirmBox(`確認${ttl}？`, head + (f.partner && !asMove() && !sh.on ? '\n對象：' + f.partner : '') + shTxt + remainTxt(remain, d.products) + '\n\n' + desc, `確認${ttl}`)) return;
     busy = true; draw();
     const op = asMove() ? { type: 'move', locationId: f.loc, toLocationId: f.cons, cond: f.cond, note: ['寄賣', f.note].filter(Boolean).join('：') }
+      : type === 'tmp' ? { type, locationId: f.loc, cond: f.cond, use: f.use, purpose: f.purpose.trim(), due: f.use === 'shoot' ? f.due : '', note: f.note }
       : { type, locationId: f.loc, toLocationId: f.to, source: f.src, dest: f.dest, partner: f.partner, note: f.note, cond: isKitOp ? '' : f.cond, toCond: f.toCond };
     op.lines = ls.map(x => ({ productId: x.p.id, qty: Number(x.v) }));
     if (sh.on && canShip()) op.ship = shipPayload(sh);
@@ -4970,11 +5072,79 @@ function opSheet(type, pre) {
       const r = await api('apiStockOp', M.sid, op);
       M.data.stock = r.stock; M.data.stockX = r.stockX; M.myOps = null;
       if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
-      toast((asMove() ? `已調撥到「${locName(f.cons)}」` : `已${ttl}`) + (r.shipNo ? `・出貨單 ${r.shipNo}` : '')); m.close();
+      toast((asMove() ? `已調撥到「${locName(f.cons)}」` : type === 'tmp' ? (f.use === 'gift' ? '已登記臨時贈禮' : '已登記拍攝借用，拍完記得按「歸還」') : `已${ttl}`) + (r.shipNo ? `・出貨單 ${r.shipNo}` : '')); m.close();
+      if (type === 'tmp') M.loansT = 0;
       if (r.shipNo) { if (!d.shipTo.some(x => x.receiver === sh.receiver)) d.shipTo.unshift({ receiver: sh.receiver, address: sh.address, mode: sh.mode, contact: sh.contact }); api('apiMyShipment', M.sid, r.docId).then(x => shipView(x, st)).catch(() => {}); }
       if (M.mode === 'daily') { M.dLoc = f.loc; M.tab === 'ops' ? renderOps() : renderInv(); }
     } catch (e) { busy = false; if (!e.handled) toast(isNetErr(e) ? '網路不穩，沒有記錄成功，請稍後再試' : e.message, 'err'); if (document.body.contains(m)) draw(); }
   };
+}
+
+/* ---- 拍攝借出：清單、歸還、結案（手機與後台共用） ---- */
+const LOAN_TAG = { '借出中': 'amb', '逾期': 'red', '已歸還': 'ok', '已結案': '' };
+function loanCardHTML(x, actions) {
+  return `<div class="loan"><div class="row"><h4>${esc(x.purpose)}</h4><span class="tag ${LOAN_TAG[x.status]}">${x.status}</span><span class="sp" style="flex:1"></span><span class="lab n" style="text-transform:none">${fmtDT(x.time)}</span></div>
+    <div class="ll">從「${esc(x.locationName)}」・${esc(x.staffName)}${x.due ? `・預計 ${esc(x.due)} 歸還` : ''}<br>
+    ${x.lines.map(it => `${esc(it.productName)} 借 ${fmtN(it.lent)}${it.ret ? `・已還 ${fmtN(it.ret)}` : ''}${it.open ? `・<b style="color:var(--ink)">還沒還 ${fmtN(it.open)}</b>` : ''}`).join('<br>')}
+    ${x.closed ? `<br><span class="faint">${esc(x.closedAt)} ${esc(x.closedBy)} 結案${x.open ? `：${fmtN(x.open)} 件沒還、視為用掉` : ''}${x.closeNote ? '（' + esc(x.closeNote) + '）' : ''}</span>` : ''}</div>
+    ${actions && x.open && !x.closed ? `<div class="row" style="margin-top:10px;gap:8px"><button class="btn sm pri" data-lr="${esc(x.docId)}">歸還</button><button class="btn sm line" data-lc2="${esc(x.docId)}">結案（沒還的視為用掉）</button></div>` : ''}</div>`;
+}
+/** 歸還：選數量、放回哪個倉儲、品況；可以一起結案 */
+function loanReturnDialog(x, o) {
+  return new Promise(res => {
+    const q = {}; x.lines.forEach(it => { if (it.open) q[it.productId] = it.open; });
+    let loc = o.locs.some(l => l.id === x.locationId) ? x.locationId : (o.locs[0] || {}).id, cond = x.cond, close = false, busy = false;
+    const m = modal({ title: `歸還：${x.purpose}`, body: '<div id="lrb"></div>', foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="lrok">確認歸還</button>` });
+    m.onclose = () => res(false);
+    const draw = () => {
+      const tot = Object.values(q).reduce((a, v) => a + (Number(v) || 0), 0), left = x.open - tot;
+      $('#lrb', m).innerHTML = `<p class="note" style="margin-top:0">${fmtDT(x.time)} 從「${esc(x.locationName)}」借出${x.due ? `，預計 ${esc(x.due)} 歸還` : ''}。</p>
+        <div class="lbl lab">放回哪個倉儲</div><div class="chips" id="lrl">${o.locs.map(l => `<button class="chip ${loc === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}</button>`).join('')}</div>
+        ${o.conds.length > 1 ? `<div class="lbl lab">歸還的品況</div><div class="chips" id="lrc">${o.conds.map(c => `<button class="chip ${cond === c.id ? 'on' : ''}" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>` : ''}
+        <div class="lbl lab">歸還數量</div><div class="rmlist">${x.lines.filter(it => it.open).map(it => `<div class="rmrow"><span>${esc(it.productName)}<small>借 ${fmtN(it.lent)}${it.ret ? `・已還 ${fmtN(it.ret)}` : ''}・最多還 ${fmtN(it.open)}</small></span>
+          <input class="inp n" type="number" min="0" max="${it.open}" inputmode="numeric" data-lq="${esc(it.productId)}" value="${q[it.productId] === undefined ? '' : esc(q[it.productId])}"></div>`).join('')}</div>
+        <div class="togrow"><div>一起結案<small>${left > 0 ? `沒還的 ${fmtN(left)} 件會視為用掉（拍攝耗損或送出），這筆借出不再提醒` : '全部都還了，會自動完成'}</small></div><button type="button" class="sw ${close ? 'on' : ''}" id="lrsw" ${left > 0 ? '' : 'disabled'}></button></div>`;
+      const ok = $('#lrok', m); ok.disabled = busy || (!tot && !close); ok.textContent = tot ? `確認歸還 ${fmtN(tot)} 件${close && left > 0 ? '並結案' : ''}` : close ? '只結案' : '確認歸還';
+      $$('#lrl .chip', m).forEach(b => b.onclick = () => { loc = b.dataset.v; draw(); });
+      $$('#lrc .chip', m).forEach(b => b.onclick = () => { cond = b.dataset.v; draw(); });
+      $$('[data-lq]', m).forEach(i => i.onchange = () => { const it = x.lines.find(y => y.productId === i.dataset.lq); let v = i.value === '' ? '' : Math.max(0, Math.min(it.open, Math.round(Number(i.value) || 0))); q[i.dataset.lq] = v; draw(); });
+      const sw = $('#lrsw', m); if (sw) sw.onclick = () => { close = !close; draw(); };
+    };
+    draw();
+    $('#lrok', m).onclick = async () => {
+      const lines = Object.entries(q).filter(([, v]) => Number(v) > 0).map(([productId, v]) => ({ productId, qty: Number(v) }));
+      const left = x.open - lines.reduce((a, l) => a + l.qty, 0);
+      if (!await confirmBox(lines.length ? '確認歸還？' : '確認結案？', (lines.length ? `放回「${(o.locs.find(l => l.id === loc) || {}).name}」\n` + lines.map(l => (x.lines.find(y => y.productId === l.productId) || {}).productName + ' × ' + l.qty).join('\n') : '') + (close && left > 0 ? `\n\n結案：沒還的 ${left} 件視為用掉` : ''), lines.length ? '確認歸還' : '確認結案')) return;
+      busy = true; draw();
+      try {
+        if (lines.length) await o.ret({ type: 'ret', loanId: x.docId, locationId: loc, cond, lines, close: close && left > 0 });
+        else await o.close(x.docId);
+        m.onclose = null; m.close(); res(true);
+      } catch (e) { busy = false; draw(); if (!e.handled) toast(e.message, 'err'); }
+    };
+  });
+}
+function loansSheet() {
+  const d = M.data, st = d.settings;
+  const m = modal({ title: '拍攝借出', body: '<div id="lsb"><div class="spin" style="margin:30px auto"></div></div>' });
+  let all = false;
+  const o = { locs: actLocs(), conds: condsOf(st),
+    ret: async op => { const r = await api('apiStockOp', M.sid, op); M.data.stock = r.stock; M.data.stockX = r.stockX; M.myOps = null; toast(op.close ? '已歸還並結案' : '已歸還'); },
+    close: async id => { await api('apiCloseLoan', M.sid, id, ''); toast('已結案'); } };
+  const draw = list => {
+    M.loans = list; M.loansT = Date.now();
+    const open = list.filter(x => x.status === '借出中' || x.status === '逾期'), done = list.filter(x => !open.includes(x));
+    $('#lsb', m).innerHTML = `<p class="note" style="margin-top:0">拍攝借用的品項會先從庫存扣掉，拍完在這裡歸還；新的借用請按「臨時取用」。</p>
+      ${open.length ? open.map(x => loanCardHTML(x, true)).join('') : '<div class="empty" style="margin:0 0 12px">沒有還沒歸還的借出</div>'}
+      ${done.length ? `<button class="btn sm ghost" id="lsall">${all ? '收起' : `看已完成的 ${done.length} 筆`}</button>${all ? `<div style="margin-top:10px">${done.slice(0, 40).map(x => loanCardHTML(x, false)).join('')}</div>` : ''}` : ''}`;
+    const a = $('#lsall', m); if (a) a.onclick = () => { all = !all; draw(list); };
+    $$('[data-lr]', m).forEach(b => b.onclick = async () => { const x = list.find(y => y.docId === b.dataset.lr); if (await loanReturnDialog(x, o)) reload(); });
+    $$('[data-lc2]', m).forEach(b => b.onclick = async () => { const x = list.find(y => y.docId === b.dataset.lc2);
+      if (!await confirmBox('結案這筆借出？', `「${x.purpose}」還沒還的 ${x.open} 件會視為用掉（拍攝耗損或送出），之後不再提醒。庫存不會再改變。`, '確認結案')) return;
+      try { await api('apiCloseLoan', M.sid, x.docId, ''); toast('已結案'); reload(); } catch (e) { if (!e.handled) toast(e.message, 'err'); } });
+  };
+  const reload = () => api('apiLoans', M.sid).then(l => { if (document.body.contains(m)) draw(l); if (M.mode === 'daily') { M.tab === 'ops' ? renderOps() : renderInv(); } }).catch(e => toast(e.message, 'err'));
+  reload();
 }
 
 /* ---- 我的紀錄 ---- */
@@ -5637,9 +5807,9 @@ function bundleEditor(b) {
 function vStock() {
   const d = A.d, low = Number(d.settings.lowStock) || 0;
   const locTot = l => d.products.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0);
-  $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '水位條顯示每個倉儲的良品數量；無包裝、破損等其他品況用上方的分類切換查看。點格子可以入庫、盤點、調撥或轉換品況。異動紀錄可以按「編輯」修改原因，後台調整、調撥與手機的日常作業也能修改數量或作廢。')
+  $('#am').innerHTML = head('庫存與倉儲', '庫存與倉儲', '水位條顯示每個倉儲的良品數量；無包裝、破損等其他品況用上方的分類切換查看。點格子可以入庫、盤點、調撥或轉換品況。異動紀錄可以按「編輯」修改原因，後台調整、調撥與手機的日常作業也能修改數量或作廢。', `<button class="btn line" id="tmpA">臨時取用（拍攝・贈禮）</button>`)
     + `<div class="seg stkind" id="stk"><button data-k="p" class="${A.stKind !== 'm' ? 'on' : ''}">商品庫存</button><button data-k="m" class="${A.stKind === 'm' ? 'on' : ''}">物料庫存<span class="lab" style="margin-left:6px;font-size:10px">${fmtN((d.supplies || []).length)}</span></button></div>`
-    + flowBoxHTML({ kind: A.stKind === 'm' ? 'm' : 'p' }) + stockLevelBoxHTML(d, A.stKind === 'm' ? 'm' : 'p') + `
+    + flowBoxHTML({ kind: A.stKind === 'm' ? 'm' : 'p' }) + stockLevelBoxHTML(d, A.stKind === 'm' ? 'm' : 'p') + (A.stKind === 'm' ? '' : loansBoxHTML(d)) + `
     <div class="cols stk1">
       <div class="box fold ${slOpen() ? 'open' : ''}" id="slbox"><h3 class="foldh" id="slfold" role="button" tabindex="0" aria-expanded="${slOpen()}"><span class="tw">▸</span>庫存異動紀錄<span class="sp"></span><span class="lab">${(() => { const t = dKey(Date.now()), n = d.stockLog.filter(l => dKey(l.time) === t).length; return `今天 ${fmtN(n)} 筆・最近 ${fmtN(d.stockLog.length)} 筆`; })()}</span><span class="foldtx">${slOpen() ? '收起' : '展開'}</span></h3><div class="foldb">
         <div class="slbar"><label class="ck"><input type="checkbox" id="ckAll"> 全選</label><span class="lab" id="slsel">勾選要刪除的紀錄</span><span class="sp"></span><button class="btn sm danger" id="sldel" disabled>刪除已選</button></div>
@@ -5674,6 +5844,8 @@ function vStock() {
   $('#addL').onclick = () => locationEditor();
   $$('[data-el]').forEach(b => b.onclick = () => locationEditor(d.locations.find(l => l.id === b.dataset.el)));
   $('#ltM').onclick = () => ltypesDialog();
+  $('#tmpA').onclick = () => adminTmpDialog();
+  bindLoansBox();
 }
 function stockDialog(pid, lid, preCond) {
   const d = A.d, st = d.settings, isMat = !d.products.some(x => x.id === pid), p = d.products.find(x => x.id === pid) || (d.supplies || []).find(x => x.id === pid), l = d.locations.find(x => x.id === lid);
@@ -5856,6 +6028,59 @@ function locDetail(lid, kind) {
     downloadXlsx_([{ name: '合計', rows: sum }, { name: '出入紀錄', freeze: 1, rows: [H(rows[0]), ...rows.slice(1)] }], `${L.name}_出入紀錄_${dKey(Date.now())}.xlsx`);
   };
   load();
+}
+/* ---- 後台：臨時取用（拍攝借用・臨時贈禮）與拍攝借出清單 ---- */
+function loansBoxHTML(d) {
+  const list = d.loans || []; if (!list.length) return '';
+  const open = list.filter(x => x.status === '借出中' || x.status === '逾期'), done = list.filter(x => !open.includes(x));
+  return `<div class="box" id="loanbox"><h3>拍攝借出<span class="lab" style="margin-left:10px;text-transform:none">${open.length ? `${open.length} 筆還沒歸還・共 ${fmtN(open.reduce((a, x) => a + x.open, 0))} 件` : '全部都歸還或結案了'}</span><span class="sp"></span>${done.length ? `<button class="btn sm ghost" id="lball">${A.loanAll ? '收起已完成' : `看已完成的 ${done.length} 筆`}</button>` : ''}</h3>
+    <div class="loangrid">${(A.loanAll ? open.concat(done.slice(0, 40)) : open).map(x => loanCardHTML(x, true)).join('') || '<p class="lab" style="text-transform:none">目前沒有借出中的品項</p>'}</div></div>`;
+}
+function bindLoansBox() {
+  const d = A.d, b = $('#lball'); if (b) b.onclick = () => { A.loanAll = !A.loanAll; vStock(); };
+  const o = { locs: d.locations.filter(l => l.active !== false), conds: condsOf(d.settings),
+    ret: op => act(() => api('apiAdminStockOp', op), op.close ? '已歸還並結案' : '已歸還'),
+    close: id => act(() => api('apiAdminCloseLoan', id, ''), '已結案') };
+  $$('#loanbox [data-lr]').forEach(x => x.onclick = () => loanReturnDialog((d.loans || []).find(y => y.docId === x.dataset.lr), o));
+  $$('#loanbox [data-lc2]').forEach(x => x.onclick = async () => { const L = (d.loans || []).find(y => y.docId === x.dataset.lc2);
+    if (!await confirmBox('結案這筆借出？', `「${L.purpose}」還沒還的 ${L.open} 件會視為用掉（拍攝耗損或送出），之後不再提醒。庫存不會再改變。`, '確認結案')) return;
+    try { await act(() => api('apiAdminCloseLoan', L.docId, ''), '已結案'); } catch (e) {} });
+}
+function adminTmpDialog() {
+  const d = A.d, st = d.settings, locs = d.locations.filter(l => l.active !== false), cs = condsOf(st), items = d.products.filter(p => p.active !== false);
+  if (!locs.length) return toast('還沒有倉儲', 'err');
+  const tot = l => items.reduce((a, p) => a + ((d.stock[p.id] || {})[l.id] || 0), 0), best = locs.slice().sort((a, b) => tot(b) - tot(a))[0];
+  const f = { use: 'shoot', loc: best.id, cond: '', purpose: '', due: '', note: '', q: {} };
+  const m = modal({ title: '臨時取用', wide: true, body: '<div id="tab"></div>', foot: `<span class="sp"></span><button class="btn line" data-close>取消</button><button class="btn pri" id="ok">確認</button>` });
+  const draw = () => {
+    const ls = items.filter(p => Number(f.q[p.id]) > 0), n = ls.reduce((a, p) => a + Number(f.q[p.id]), 0), cur = p => f.cond ? xQty(d.stockX, p.id, f.loc, f.cond) : ((d.stock[p.id] || {})[f.loc] || 0);
+    $('#tab', m).innerHTML = `<div class="seg" id="tuse"><button data-u="shoot" class="${f.use === 'shoot' ? 'on' : ''}">拍攝借用（之後歸還）</button><button data-u="gift" class="${f.use === 'gift' ? 'on' : ''}">臨時贈禮（送出）</button></div>
+      <p class="note">${f.use === 'shoot' ? '先從庫存扣掉，拍完在「庫存與倉儲 → 拍攝借出」按「歸還」放回；沒還的可以結案（視為用掉）。' : '直接從庫存扣掉，記成「臨時贈禮」（行銷），不計入售出與營收。'}</p>
+      <div class="lbl lab">從哪個倉儲拿</div><div class="chips" id="tloc">${locs.map(l => `<button class="chip ${f.loc === l.id ? 'on' : ''}" data-v="${esc(l.id)}">${esc(l.name)}</button>`).join('')}</div>
+      <div class="cols" style="margin-top:16px"><label class="field"><span>${f.use === 'gift' ? '送給誰' : '拍攝用途'}</span><input class="inp" id="tpur" value="${esc(f.purpose)}" maxlength="60" placeholder="${f.use === 'gift' ? '例：合作店家老闆、媒體、朋友' : '例：IG 新品拍攝、攝影師 ○○'}"></label>
+        ${f.use === 'shoot' ? `<label class="field"><span>預計歸還日（選填）</span><input class="inp" type="date" id="tdue" value="${esc(f.due)}"></label>` : '<div></div>'}</div>
+      ${cs.length > 1 ? `<div class="lbl lab">品況</div><div class="chips" id="tcond">${cs.map(c => `<button class="chip ${f.cond === c.id ? 'on' : ''}" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>` : ''}
+      <div class="lbl lab" style="margin-top:14px">品項與數量</div>
+      ${items.map(p => { const c = cur(p), v = f.q[p.id] === undefined ? '' : f.q[p.id];
+        return `<div class="kprow" style="grid-template-columns:minmax(0,1fr) 110px 104px"><span>${esc(pname(p))}<span class="kparts">「${esc((locs.find(l => l.id === f.loc) || {}).name)}」現有 ${fmtN(c)} ${esc(unitOf(st, p))}</span></span>
+          <input class="inp n" type="number" min="0" data-tq="${esc(p.id)}" value="${esc(v)}" placeholder="0"><span class="lab" style="text-transform:none;color:${Number(v) > c ? 'var(--red)' : 'var(--ink3)'}">${Number(v) > c ? '超過庫存' : ''}</span></div>`; }).join('')}
+      <label class="field" style="margin-top:12px"><span>備註（選填）</span><input class="inp" id="tnote" value="${esc(f.note)}" maxlength="120"></label>`;
+    const ok = $('#ok', m); ok.disabled = !ls.length || !f.purpose.trim(); ok.textContent = ls.length ? `確認${f.use === 'gift' ? '贈禮' : '借出'}（${fmtN(n)} 件）` : '確認';
+    $$('#tuse [data-u]', m).forEach(b => b.onclick = () => { f.use = b.dataset.u; draw(); });
+    $$('#tloc .chip', m).forEach(b => b.onclick = () => { f.loc = b.dataset.v; draw(); });
+    $$('#tcond .chip', m).forEach(b => b.onclick = () => { f.cond = b.dataset.v; draw(); });
+    $$('[data-tq]', m).forEach(i => i.onchange = () => { f.q[i.dataset.tq] = i.value === '' ? '' : Math.max(0, Math.round(Number(i.value) || 0)); draw(); });
+    $('#tpur', m).oninput = e => { f.purpose = e.target.value; $('#ok', m).disabled = !ls.length || !f.purpose.trim(); };
+    const du = $('#tdue', m); if (du) du.onchange = e => { f.due = e.target.value; };
+    $('#tnote', m).oninput = e => { f.note = e.target.value; };
+  };
+  draw();
+  $('#ok', m).onclick = async () => {
+    const lines = items.filter(p => Number(f.q[p.id]) > 0).map(p => ({ productId: p.id, qty: Number(f.q[p.id]) }));
+    const L = locs.find(l => l.id === f.loc);
+    if (!await confirmBox(f.use === 'gift' ? '確認臨時贈禮？' : '確認拍攝借用？', `從「${L.name}」${f.cond ? '（' + condNm(st, f.cond) + '）' : ''}\n${f.use === 'gift' ? '送給' : '用途'}：${f.purpose.trim()}${f.use === 'shoot' && f.due ? '\n預計 ' + f.due + ' 歸還' : ''}\n\n` + lines.map(l => pname(items.find(p => p.id === l.productId)) + ' × ' + l.qty).join('\n'), '確認')) return;
+    try { await act(() => api('apiAdminStockOp', { type: 'tmp', use: f.use, locationId: f.loc, cond: f.cond, purpose: f.purpose.trim(), due: f.use === 'shoot' ? f.due : '', note: f.note, lines }), f.use === 'gift' ? '已登記臨時贈禮' : '已登記拍攝借用'); m.close(); } catch (e) {}
+  };
 }
 function locationEditor(l) {
   const isNew = !l; l = l || { name: '', note: '', type: 'warehouse', active: true };
